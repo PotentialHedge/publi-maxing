@@ -134,10 +134,13 @@ export const roadPaths = pgTable(
   {
     fromId: text('from_id').notNull(),
     toId: text('to_id').notNull(),
-    /** Encoded polyline, precision 5 (src/lib/polyline.ts), simplified to 3 m. */
-    polyline: text('polyline').notNull(),
-    distanceM: integer('distance_m').notNull(),
-    durationS: integer('duration_s').notNull(),
+    /**
+     * Encoded polyline, precision 5 (src/lib/polyline.ts), simplified to 3 m. Null (with the
+     * other two) when the router says there is no route: cached so we never ask again.
+     */
+    polyline: text('polyline'),
+    distanceM: integer('distance_m'),
+    durationS: integer('duration_s'),
     fetchedAt: timestamp('fetched_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex('road_paths_pair').on(t.fromId, t.toId)],

@@ -29,6 +29,13 @@
       "when": 1795877522217,
       "tag": "0003_no_stored_tokens",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1795878608561,
+      "tag": "0004_road_paths_no_route",
+      "breakpoints": true
     }
   ]
 }

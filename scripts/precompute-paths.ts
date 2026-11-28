@@ -11,7 +11,7 @@
 import 'dotenv/config';
 import { eq } from 'drizzle-orm';
 import { db, pool, schema } from '@/db';
-import { osrmRoute, PUBLIC_ROUTER, type RoadPath } from '@/server/roads';
+import { osrmRoute, PUBLIC_ROUTER, roadPathRow } from '@/server/roads';
 import { ZURICH_REGION } from '@/server/stations';
 
 async function main() {
@@ -32,12 +32,13 @@ async function main() {
   const todo = st.flatMap((a) => st.filter((b) => b.id !== a.id && !have.has(`${a.id}>${b.id}`)).map((b) => [a, b]));
   console.log(`${st.length} stations, ${have.size} pairs cached, ${todo.length} to route`);
 
-  const batch: (RoadPath & { fromId: string; toId: string })[] = [];
+  const batch: ReturnType<typeof roadPathRow>[] = [];
   const flush = async () => {
     if (!batch.length) return;
     await db().insert(schema.roadPaths).values(batch.splice(0)).onConflictDoNothing();
   };
   let done = 0;
+  let none = 0;
   let failed = 0;
   let next = 0;
   const t0 = Date.now();
@@ -45,12 +46,19 @@ async function main() {
     Array.from({ length: conc }, async () => {
       while (next < todo.length) {
         const [a, b] = todo[next++];
-        const p = await osrmRoute(base, a, b, 30_000).catch(() => null);
-        if (p) batch.push({ fromId: a.id, toId: b.id, ...p });
-        else failed++;
+        // "No route" is cached like a route; a transient error is left for the next run.
+        try {
+          const p = await osrmRoute(base, a, b, 30_000);
+          if (!p) none++;
+          batch.push(roadPathRow(a.id, b.id, p));
+        } catch {
+          failed++;
+        }
         if (batch.length >= 500) await flush();
         if (++done % 5000 === 0)
-          console.log(`${done}/${todo.length} (${Math.round((Date.now() - t0) / 1000)} s, ${failed} failed)`);
+          console.log(
+            `${done}/${todo.length} (${Math.round((Date.now() - t0) / 1000)} s, ${none} no route, ${failed} failed)`,
+          );
       }
     }),
   );
@@ -61,7 +69,9 @@ async function main() {
       [ZURICH_REGION],
     )
   ).rows;
-  console.log(`done: ${n} Zürich pairs cached, ${failed} without a route, ${Math.round((Date.now() - t0) / 1000)} s`);
+  console.log(
+    `done: ${n} Zürich pairs cached (${none} new without a route), ${failed} failed (re-run to retry), ${Math.round((Date.now() - t0) / 1000)} s`,
+  );
   await pool().end();
 }
 
