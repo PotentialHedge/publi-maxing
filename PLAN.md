@@ -1,6 +1,6 @@
 # publimaxing — project plan
 
-Status: **approved, in progress.**
+Status: **M0–M6 done and live at https://publi.potentialhedge.com (2026-11-28).** Left from M7: an end-to-end test of the real login with a fresh OTP on prod, and polish.
 
 ## 1. What it is
 
