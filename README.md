@@ -13,14 +13,28 @@ After an explicit consent screen, we import their ride history (read-only) and t
 - `/me`: personal stats (totals, streaks, monthly chart, weekday × hour heatmap, top routes with your rank on each), settings, export and delete
 - `/u/<nickname>`: public profile (aggregates only)
 
-See [PLAN.md](PLAN.md) for the reasoning, including the terms-of-use and privacy notes, and
-[docs/velospot-api.md](docs/velospot-api.md) for the PubliBike API we call.
+See [docs/velospot-api.md](docs/velospot-api.md) for the PubliBike API we call.
+
+## Privacy and PubliBike's terms
+
+- **Read-only.** We only read a rider's user id and ride history. No renting, unlocking,
+  billing or account changes, ever.
+- **The login runs in the rider's browser.** The phone number and SMS code go straight to
+  PubliBike and never reach our server. The browser hands the server the session token for
+  one import; the server reads the history and logs the token out. No PubliBike token is
+  ever stored.
+- **Opt-in, by nickname.** Public pages show nicknames and aggregates only, never names or
+  phone numbers. Route records show the date, never the time of day. Riders can hide from
+  route boards or from all boards, export their data and delete everything from `/me`.
+- **Consent** is versioned and stored with a timestamp.
+- **Brand:** the PubliBike name is used only to say which service this works with. No
+  logo, font or other assets are copied, and the disclaimer is on every page.
 
 ## Stack
 
 Next.js 16 (App Router) · React 19 · TypeScript · Tailwind 4 · Radix primitives ·
 Postgres 16 + Drizzle · MapLibre + OpenFreeMap tiles · Vitest. Deployed with Docker
-Compose on ben-docker-1 behind the shared Traefik and Cloudflare, like acceptodds.
+Compose behind a reverse proxy.
 
 ## Develop
 
@@ -43,11 +57,12 @@ After changing `src/db/schema.ts`: `npm run db:generate` and commit the new migr
 
 ## Deploy
 
-On ben-docker-1, in `~/projects/publi-maxing` (a clone of this repo):
+`docker-compose.prod.yml` runs Postgres, the app, a worker (daily station refresh) and a
+`tools` image for migrations and scripts. It expects a Traefik reverse proxy on an
+external `web` network; adjust the labels for your own setup.
 
 ```sh
-git pull
-scripts/init-env-production.sh   # first time only
+scripts/init-env-production.sh   # first time: .env.production with generated secrets
 export GIT_COMMIT=$(git rev-parse --short HEAD)
 docker compose -f docker-compose.prod.yml --env-file .env.production --profile tools build
 docker compose -f docker-compose.prod.yml --env-file .env.production up -d postgres
@@ -55,7 +70,4 @@ docker compose -f docker-compose.prod.yml --env-file .env.production run --rm to
 docker compose -f docker-compose.prod.yml --env-file .env.production up -d app worker
 ```
 
-DNS: `publi.potentialhedge.com` is a proxied A record to the server in Cloudflare. The
-zone's SSL mode is "Full".
-
-Backups: `scripts/pg-backup.sh` (hourly from cron, same as acceptodds).
+Backups: `scripts/pg-backup.sh`, from cron (local dumps, optionally off site with restic).

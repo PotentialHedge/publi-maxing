@@ -1,5 +1,5 @@
 /**
- * Page analytics: the host-wide Umami instance in ~/ops on ben-docker-1, website "publimaxxing".
+ * Page analytics: a self-hosted Umami instance, website "publimaxxing".
  * Constants, not env: the image build sees no `.env*`. Neither is a secret; both ship in every page.
  */
 export const UMAMI_SCRIPT = 'https://analytics.potentialhedge.com/script.js';

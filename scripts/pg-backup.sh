@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Back up the production database. Run hourly from the host's cron (README,
-# "Backups"):
+# Back up the production database. Run hourly from the host's cron:
 #
 #   scripts/pg-backup.sh
 #
@@ -9,9 +8,8 @@
 # first run of a day also keeps that dump in $BACKUP_DIR/daily, for
 # $KEEP_DAILY_DAYS days. When RESTIC_REPOSITORY is set (from $BACKUP_ENV),
 # every run also sends a dump off site with restic, keeping 24 hourly, 30
-# daily and 12 monthly snapshots. The dumps hold ride histories and
-# encrypted PubliBike tokens: everything here is written mode 600, and the
-# off-site copy is encrypted by restic.
+# daily and 12 monthly snapshots. The dumps hold ride histories: everything
+# here is written mode 600, and the off-site copy is encrypted by restic.
 #
 # Env (all optional):
 #   COMPOSE_PROJECT   default: publimaxing

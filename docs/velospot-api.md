@@ -13,7 +13,7 @@ with the token the browser hands over, which is logged out after the import and 
 stored. Browsers can't set `User-Agent`, so login calls carry the browser's own.
 
 **We only ever call the endpoints below.** Never billing, unlock, rent or account
-changes (see PLAN.md §2).
+changes (see "Privacy and PubliBike's terms" in the README).
 
 ## Login
 
@@ -38,32 +38,31 @@ All authenticated calls send the header `AuthenticationToken: <authenticationTok
 ## Ride history
 
 `GET /pbvsng/getUserRideHistory?paginationOffset=0&paginationLimit=100` returns a JSON
-array, newest first. A page shorter than the limit is the last one. One real account
-returned 981 rides covering about a year.
+array, newest first. A page shorter than the limit is the last one.
 
 ```json
 {
-  "id": "SFFYc1Yx…T09", // stable, unique per ride (base64)
-  "startDate": "2026-11-28 13:28:05", // local time, Europe/Zurich, no offset
-  "endDate": "2026-11-28 13:38:58",
-  "durationInMinute": 11, // rounded up; we compute seconds from the dates
-  "usedDurationIncluded": 11,
+  "id": "<base64>", // stable, unique per ride
+  "startDate": "2026-01-15 08:12:40", // local time, Europe/Zurich, no offset
+  "endDate": "2026-01-15 08:21:05",
+  "durationInMinute": 9, // rounded up; we compute seconds from the dates
+  "usedDurationIncluded": 9,
   "creditUsed": 0,
   "invoiceId": null,
   "invoiceNumber": "-",
-  "usedSubscription": "BusinessBike Local Zürich - ETHZ",
-  "startStation": "Bahnhof Stettbach - Zürich", // name only, no start id
-  "endStation": "Flugplatz Dübendorf - Zürich",
-  "endStationId": "1278", // = GBFS station_id
+  "usedSubscription": "<subscription name>",
+  "startStation": "Central - Zürich", // name only, no start id
+  "endStation": "Bellevue - Zürich",
+  "endStationId": "<GBFS station_id>",
   "status": "completed",
-  "vehicleId": "aldZ…T09",
-  "vehicleType": 2, // 1 bike, 2 e-bike, 5 e-scooter (see tracker README)
-  "vehicleNumber": "21583"
+  "vehicleId": "<base64>",
+  "vehicleType": 2, // 1 bike, 2 e-bike, 5 e-scooter
+  "vehicleNumber": "<number>"
 }
 ```
 
-Start-station names match the GBFS `station_information.name` exactly (980/981 in the
-sample; the miss was `"Free floating station"`), so the start id comes from the name.
+Start-station names match the GBFS `station_information.name` exactly (the exception is
+`"Free floating station"`), so the start id comes from the name.
 
 ## Stations
 

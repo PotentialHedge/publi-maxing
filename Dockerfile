@@ -1,5 +1,5 @@
-# Two targets from one build (as in acceptodds):
-#   app    the Next.js standalone server, behind Traefik.
+# Two targets from one build:
+#   app    the Next.js standalone server, behind a reverse proxy.
 #   tools  full dependencies + source: migrations (default command), the worker,
 #          and one-off scripts (`docker compose run --rm tools npm run <script>`).
 

@@ -22,8 +22,10 @@ const Gbfs = z.object({
 
 /** Upserts every velospot station from GBFS. Returns how many. */
 export async function refreshStations(d: Db = db()): Promise<number> {
+  const contact = process.env.GBFS_CONTACT_EMAIL;
+  if (!contact) throw new Error('Set GBFS_CONTACT_EMAIL: sharedmobility.ch requires a contact address.');
   const res = await fetch(GBFS, {
-    headers: { Authorization: process.env.GBFS_CONTACT_EMAIL ?? 'agent.benedict@potentialhedge.com' },
+    headers: { Authorization: contact },
     signal: AbortSignal.timeout(30_000),
   });
   if (!res.ok) throw new Error(`GBFS ${res.status}`);

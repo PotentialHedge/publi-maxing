@@ -1,6 +1,6 @@
 import Link from 'next/link';
 
-/** Always first on the page (PLAN.md §2). */
+/** Always first on the page: we are not PubliBike, and say so everywhere. */
 export function Disclaimer() {
   return (
     <div role="note" className="bg-gold px-4 py-1.5 text-center text-[13px] leading-snug font-bold text-black">

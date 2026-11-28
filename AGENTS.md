@@ -1,6 +1,7 @@
 # Notes for agents
 
-- Read PLAN.md first: the privacy and terms-of-use rules there are product requirements.
+- The privacy and terms-of-use rules below (and in README, "Privacy and PubliBike's terms") are
+  product requirements.
 - **Read-only against PubliBike.** Only two modules talk to velospot: `src/lib/velospot-browser.ts`
   (the login, in the rider's browser) and `src/server/velospot.ts` (user id and ride history).
   Never add calls that rent, unlock, pay, or change an account. Keep only the user id from

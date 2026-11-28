@@ -1,8 +1,7 @@
-# Production: https://publi.potentialhedge.com, on ben-docker-1 in ~/projects/publi-maxing.
-#
-# Behind the host's shared Traefik (~/proxy), which owns :80/:443 and admits only
-# Cloudflare. No ports are published here: `app` joins the external `web` network and
-# is routed by its labels. Cloudflare SSL mode for potentialhedge.com is "Full".
+# Production compose. Expects a Traefik reverse proxy on the host that owns :80/:443 and
+# watches an external `web` network. No ports are published here: `app` joins `web` and
+# is routed by its labels (change the Host rule for your domain). The rate limit keys on
+# Cf-Connecting-Ip, i.e. it assumes Cloudflare in front.
 #
 # One-time: scripts/init-env-production.sh
 #
@@ -84,7 +83,7 @@ services:
       - traefik.http.middlewares.publimaxing-ratelimit.ratelimit.period=1s
       - traefik.http.middlewares.publimaxing-ratelimit.ratelimit.sourcecriterion.requestheadername=Cf-Connecting-Ip
 
-  # Daily station refresh and the nightly re-sync for riders who opted in.
+  # Daily station refresh.
   worker:
     build:
       context: .
