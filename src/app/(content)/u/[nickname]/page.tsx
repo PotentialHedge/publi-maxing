@@ -4,7 +4,7 @@ import { notFound } from 'next/navigation';
 import { db, schema } from '@/db';
 import { RiderProfile } from '@/components/RiderProfile';
 import { ShareStats } from '@/components/ShareStats';
-import { riderStats } from '@/server/stats';
+import { publicView, riderStats } from '@/server/stats';
 
 export const dynamic = 'force-dynamic';
 
@@ -30,9 +30,8 @@ export default async function RiderPage({ params }: { params: Promise<{ nickname
   const { nickname } = await params;
   const rider = await publicRider(decodeURIComponent(nickname));
   if (!rider) notFound();
-  const s = await riderStats(rider.id);
-  // Public profile: aggregates only. A rider's routes say where they live and work.
-  const shown = { ...s, topRoutes: [] };
+  // Public profile: aggregates only. When and where someone rides stays private.
+  const shown = publicView(await riderStats(rider.id));
   return (
     <RiderProfile
       s={shown}

@@ -24,7 +24,8 @@ See [docs/velospot-api.md](docs/velospot-api.md) for the PubliBike API we call.
   one import; the server reads the history and logs the token out. No PubliBike token is
   ever stored.
 - **Opt-in, by nickname.** Public pages show nicknames and aggregates only, never names or
-  phone numbers. Route records show the date, never the time of day. Riders can hide from
+  phone numbers. Route records show the month, never the day or time; per-route ride counts are rough and
+  only shown on routes at least three riders share. Riders can hide from
   route boards or from all boards, export their data and delete everything from `/me`.
 - **Consent** is versioned and stored with a timestamp.
 - **Brand:** the PubliBike name is used only to say which service this works with. No

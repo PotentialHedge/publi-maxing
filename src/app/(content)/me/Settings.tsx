@@ -101,7 +101,7 @@ export function Settings(props: { nickname: string; isPublic: boolean; showOnRou
         />
         <SwitchField
           label="Show me on the map"
-          hint="Your best times between stations, with the date (never the time of day)."
+          hint="Your best times between stations, with the month (never the day or time)."
           checked={props.showOnRoutes}
           disabled={!props.isPublic}
           onCheckedChange={(v) => save({ showOnRoutes: v })}

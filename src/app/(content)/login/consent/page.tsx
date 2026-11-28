@@ -32,7 +32,7 @@ export default function ConsentPage() {
         <h2 className="text-lg font-bold">What becomes public</h2>
         <p>
           If you choose to appear on the boards: your nickname, your totals (time, rides, distance) and your best times
-          between stations, with the date but never the time of day. Your individual rides stay private.
+          between stations, with the month but never the day or time. Your individual rides stay private.
         </p>
       </div>
 

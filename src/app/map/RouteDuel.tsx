@@ -15,10 +15,11 @@ import type { PopularRoute, StationPoint } from '@/server/stats';
 import { parseTop, TOP_CHOICES, type Top } from './top';
 
 type RouteData = {
-  fastest: { rank: number; nickname: string; durationS: number; day: string; vehicleType: number | null }[];
-  most: { rank: number; nickname: string; rides: number; bestS: number }[];
+  fastest: { rank: number; nickname: string; durationS: number; month: string; vehicleType: number | null }[];
+  most: { rank: number; nickname: string; rides: string; bestS: number }[];
   distanceM: number | null;
-  rides: number;
+  /** Null (with medianS) until enough riders share the route. */
+  rides: number | null;
   medianS: number | null;
 };
 
@@ -457,7 +458,9 @@ export function RouteDuel({
                 {board ? (
                   <p className="mt-1 text-sm text-muted">
                     {board.distanceM ? `${km(board.distanceM)} as the crow flies · ` : ''}
-                    {board.rides} public rides{board.medianS ? ` · median ${clock(board.medianS)}` : ''}
+                    {board.rides !== null
+                      ? `${board.rides} public rides${board.medianS ? ` · median ${clock(board.medianS)}` : ''}`
+                      : 'Few riders on this route'}
                   </p>
                 ) : null}
               </div>
@@ -472,14 +475,14 @@ export function RouteDuel({
                   name: r.nickname,
                   href: `/u/${encodeURIComponent(r.nickname)}`,
                   value: clock(r.durationS),
-                  sub: `${r.day}${r.vehicleType ? ` · ${VEHICLE[r.vehicleType]}` : ''}`,
+                  sub: `${r.month}${r.vehicleType ? ` · ${VEHICLE[r.vehicleType]}` : ''}`,
                 }))}
               />
               <Board
                 id="most"
                 title="Most rides"
                 valueLabel="Rides"
-                empty="Nobody has ridden this one."
+                empty="Shown once three riders share this route."
                 entries={(board?.most ?? []).map((r) => ({
                   key: r.nickname,
                   rank: r.rank,

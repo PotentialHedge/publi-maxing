@@ -37,8 +37,9 @@ export default function Privacy() {
       <ul>
         <li>Your nickname and totals (time, number of rides, distance) on the leaderboards and your profile page.</li>
         <li>
-          If you also leave &ldquo;Show me on the map&rdquo; on: your best time per route and how often you rode it,
-          with the date but never the time of day.
+          If you also leave &ldquo;Show me on the map&rdquo; on: your best time per route, with the month but never the
+          day or time, and roughly how often you rode it (&ldquo;10+&rdquo;), shown only on routes at least three riders
+          share. Busy stations and popular routes on the map also only count once three riders use them.
         </li>
       </ul>
       <p>

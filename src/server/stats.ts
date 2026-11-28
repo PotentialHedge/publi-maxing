@@ -89,13 +89,29 @@ export async function leaderboards(w: Window, viewer?: { id: string; isPublic: b
   };
 }
 
+/**
+ * Public aggregates over places only count once this many different public riders are in
+ * them, so a busy station or a popular route is never one person's home or commute.
+ */
+export const MIN_RIDERS = 3;
+
+/** A rough count for public boards: "1", "2+", "5+", "10+", "20+", "50+", "100+". */
+export function vagueCount(n: number): string {
+  for (const step of [100, 50, 20, 10, 5, 2]) if (n >= step) return `${step}+`;
+  return String(n);
+}
+
 export type StationPoint = { id: string; name: string; lat: number; lon: number; rides: number };
 
-/** Zürich stations, with how many public rides start or end there. */
+/**
+ * Zürich stations, with how many public rides start or end there: 0 unless at least
+ * MIN_RIDERS public riders use the station.
+ */
 export async function zurichStations(): Promise<StationPoint[]> {
   return rows<StationPoint>(sql`
     select s.id, s.name, s.lat, s.lon,
-      (select count(*) from rides x join riders r on r.id = x.rider_id
+      (select case when count(distinct x.rider_id) >= ${MIN_RIDERS} then count(*) else 0 end
+        from rides x join riders r on r.id = x.rider_id
         where r.is_public and (x.start_station_id = s.id or x.end_station_id = s.id))::int as rides
     from stations s where s.region_id = '36' order by s.name`);
 }
@@ -104,26 +120,34 @@ export type RouteRecord = {
   rank: number;
   nickname: string;
   durationS: number;
-  day: string;
+  /** "Nov 2026": the month only, so a record is not pinned to a day. */
+  month: string;
   vehicleType: number | null;
 };
-export type RouteCount = { rank: number; nickname: string; rides: number; bestS: number };
+/** `rides` is rough ("10+"): exact counts per route would give away someone's commute. */
+export type RouteCount = { rank: number; nickname: string; rides: string; bestS: number };
 
+/**
+ * The boards for one station pair. Records show the month, never the day or time. The
+ * "most rides" list, the ride count and the median only appear once MIN_RIDERS public
+ * riders share the route, and its counts are rough.
+ */
 export async function routeBoard(from: string, to: string) {
   const visible = sql`r.is_public and r.show_on_routes`;
   const fastest = await rows<Omit<RouteRecord, 'rank'>>(sql`
     select distinct on (r.id) r.nickname, x.duration_s as "durationS",
-           to_char(x.started_at at time zone 'Europe/Zurich', 'YYYY-MM-DD') as day,
+           to_char(x.started_at at time zone 'Europe/Zurich', 'Mon YYYY') as month,
            x.vehicle_type as "vehicleType"
     from rides x join riders r on r.id = x.rider_id
     where x.start_station_id = ${from} and x.end_station_id = ${to} and not x.implausible and ${visible}
     order by r.id, x.duration_s, x.started_at`);
   fastest.sort((a, b) => a.durationS - b.durationS);
-  const most = await rows<Omit<RouteCount, 'rank'>>(sql`
+  const most = await rows<{ nickname: string; rides: number; bestS: number }>(sql`
     select r.nickname, count(*)::int as rides, min(x.duration_s)::int as "bestS"
     from rides x join riders r on r.id = x.rider_id
     where x.start_station_id = ${from} and x.end_station_id = ${to} and ${visible}
-    group by r.id, r.nickname order by rides desc, "bestS" asc limit 20`);
+    group by r.id, r.nickname order by rides desc, "bestS" asc`);
+  const shared = most.length >= MIN_RIDERS;
   const [meta] = await rows<{ distanceM: number | null; rides: number; medianS: number | null }>(sql`
     select (select round(6371000 * 2 * asin(sqrt(
               sin(radians(b.lat - a.lat) / 2) ^ 2 +
@@ -135,8 +159,10 @@ export async function routeBoard(from: string, to: string) {
     where x.start_station_id = ${from} and x.end_station_id = ${to} and not x.implausible and ${visible}`);
   return {
     fastest: fastest.slice(0, 20).map((r, i) => ({ ...r, rank: i + 1 })),
-    most: most.map((r, i) => ({ ...r, rank: i + 1 })),
-    ...meta,
+    most: shared ? most.slice(0, 20).map((r, i) => ({ ...r, rides: vagueCount(r.rides), rank: i + 1 })) : [],
+    distanceM: meta?.distanceM ?? null,
+    rides: shared ? (meta?.rides ?? 0) : null,
+    medianS: shared ? (meta?.medianS ?? null) : null,
   };
 }
 
@@ -160,7 +186,8 @@ export async function popularRoutes(limit = 12): Promise<PopularRoute[]> {
       join stations a on a.id = x.start_station_id join stations b on b.id = x.end_station_id
     where r.is_public and r.show_on_routes and x.start_station_id <> x.end_station_id
       and a.region_id = '36' and b.region_id = '36'
-    group by 1, 2, 3, 4 order by rides desc, riders desc limit ${limit}`);
+    group by 1, 2, 3, 4 having count(distinct x.rider_id) >= ${MIN_RIDERS}
+    order by rides desc, riders desc limit ${limit}`);
 }
 
 /** Everything /me and /u/<nickname> show. */
@@ -282,3 +309,26 @@ export async function riderStats(riderId: string) {
 }
 
 export type RiderStats = Awaited<ReturnType<typeof riderStats>>;
+
+const dayFmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Zurich' });
+/** "2026-11-28" in Zürich, at midnight, so nothing downstream can read a time from it. */
+function zurichDay(ts: string): string {
+  return `${dayFmt.format(new Date(ts))}T00:00:00+01:00`;
+}
+
+/**
+ * What other people may see of a rider: aggregates only. Drops everything that says when
+ * or where they ride (heatmap, stations, routes, latest rides) and their fees.
+ */
+export function publicView(s: RiderStats): RiderStats {
+  return {
+    ...s,
+    // Day only: the profile shows "since <date>"; times of day stay private.
+    totals: { ...s.totals, firstRide: s.totals.firstRide && zurichDay(s.totals.firstRide), lastRide: null },
+    heat: [],
+    topStations: [],
+    topRoutes: [],
+    recent: [],
+    fees: { ...s.fees, rappen: 0, rides: 0, maxRappen: 0 },
+  };
+}

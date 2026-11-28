@@ -10,7 +10,9 @@
   code never reach the server. A token the browser hands over is used for one import and
   logged out.
 - **Privacy:** public views only show riders with `is_public`, and route boards also need
-  `show_on_routes`. Never show the time of day of a ride, the weekday/hour heatmap, top stations, or
+  `show_on_routes`. Other people only ever get aggregates: no individual rides, records show
+  the month (not the day), per-route counts are rough, and place aggregates need at least
+  `MIN_RIDERS` riders (`src/server/stats.ts`). Public profiles go through `publicView`. Never show the time of day of a ride, the weekday/hour heatmap, top stations, or
   a rider's top routes to anyone but the rider.
 - The disclaimer banner (`src/components/Disclaimer.tsx`) stays on every page.
 - Map road paths: `road_paths` holds the bike route for every ordered pair of Zürich stations
