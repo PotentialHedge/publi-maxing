@@ -8,8 +8,9 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Board } from '@/components/Board';
 import { Button } from '@/components/ui/Button';
 import { Eyebrow } from '@/components/ui/Card';
+import { SwitchField } from '@/components/ui/Switch';
 import { clock, km, stationShort, VEHICLE } from '@/lib/format';
-import type { PopularRoute, StationPoint } from '@/server/stats';
+import type { MyTopRoute, PopularRoute, StationPoint } from '@/server/stats';
 
 type RouteData = {
   fastest: { rank: number; nickname: string; durationS: number; day: string; vehicleType: number | null }[];
@@ -20,6 +21,8 @@ type RouteData = {
 };
 
 const ZURICH: [number, number] = [8.5417, 47.3769];
+const PEAK_LAYERS = ['peak-routes', 'mine', 'busy', 'busy-labels'];
+const BUSY_TOP = 8;
 
 function cssVar(name: string) {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || '#ff4fb8';
@@ -28,12 +31,16 @@ function cssVar(name: string) {
 export function RouteDuel({
   stations,
   popular,
+  mine,
+  initialPeaks,
   initialFrom,
   initialTo,
   initialBoard,
 }: {
   stations: StationPoint[];
   popular: PopularRoute[];
+  mine: MyTopRoute | null;
+  initialPeaks: boolean;
   initialFrom: string | null;
   initialTo: string | null;
   initialBoard: RouteData | null;
@@ -56,6 +63,12 @@ export function RouteDuel({
   }, [from, to]);
   const ids = { from: useId(), to: useId() };
   const byId = new Map(stations.map((s) => [s.id, s]));
+  const busiest = stations
+    .filter((s) => s.rides > 0)
+    .sort((a, b) => b.rides - a.rides)
+    .slice(0, BUSY_TOP);
+  const [peaks, setPeaks] = useState(initialPeaks);
+  const peaksRef = useRef(peaks);
 
   const pick = useCallback((id: string) => {
     const { from, to } = sel.current;
@@ -72,6 +85,7 @@ export function RouteDuel({
     const q = new URLSearchParams();
     if (from) q.set('from', from);
     if (to) q.set('to', to);
+    if (peaks) q.set('peaks', '1');
     router.replace(q.size ? `${pathname}?${q}` : pathname, { scroll: false });
     if (!from || !to || fetched?.key === `${from}>${to}`) return;
     const ac = new AbortController();
@@ -81,7 +95,7 @@ export function RouteDuel({
       .catch(() => {});
     return () => ac.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [from, to, pathname, router]);
+  }, [from, to, peaks, pathname, router]);
 
   // The map: loaded only on this page, styles follow the colour scheme.
   useEffect(() => {
@@ -107,6 +121,50 @@ export function RouteDuel({
         if (m.getSource('stations')) return;
         m.addSource('stations', { type: 'geojson', data: geojson(stations, sel.current) });
         m.addSource('route', { type: 'geojson', data: line(byId, sel.current) });
+        m.addSource('peak-routes', { type: 'geojson', data: peakLines(byId, popular, mine) });
+        const vis = peaksRef.current ? 'visible' : 'none';
+        const maxRoute = Math.max(1, ...popular.map((r) => r.rides));
+        const maxStation = Math.max(1, ...stations.map((s) => s.rides));
+        m.addLayer({
+          id: 'peak-routes',
+          type: 'line',
+          source: 'peak-routes',
+          filter: ['==', ['get', 'kind'], 'popular'],
+          layout: { visibility: vis, 'line-cap': 'round' },
+          paint: {
+            'line-color': cssVar('--mauve'),
+            'line-opacity': 0.85,
+            'line-width': ['interpolate', ['linear'], ['get', 'rides'], 1, 1.5, maxRoute, 7],
+          },
+        });
+        m.addLayer({
+          id: 'mine',
+          type: 'line',
+          source: 'peak-routes',
+          filter: ['==', ['get', 'kind'], 'mine'],
+          layout: { visibility: vis, 'line-cap': 'round' },
+          paint: { 'line-color': cssVar('--gold'), 'line-width': 5 },
+        });
+        m.addLayer({
+          id: 'busy',
+          type: 'circle',
+          source: 'stations',
+          filter: ['>', ['get', 'rides'], 0],
+          layout: { visibility: vis },
+          paint: {
+            'circle-color': cssVar('--accent'),
+            'circle-opacity': ['interpolate', ['linear'], ['get', 'rides'], 1, 0.15, maxStation, 0.5],
+            'circle-radius': [
+              'interpolate',
+              ['linear'],
+              ['zoom'],
+              11,
+              ['interpolate', ['linear'], ['get', 'rides'], 1, 5, maxStation, 18],
+              15,
+              ['interpolate', ['linear'], ['get', 'rides'], 1, 10, maxStation, 36],
+            ],
+          },
+        });
         m.addLayer({
           id: 'route',
           type: 'line',
@@ -148,6 +206,20 @@ export function RouteDuel({
           layout: { 'text-field': ['get', 'short'], 'text-offset': [0, 1.3], 'text-anchor': 'top', 'text-size': 13 },
           paint: { 'text-color': cssVar('--ink'), 'text-halo-color': cssVar('--bg'), 'text-halo-width': 1.5 },
         });
+        m.addLayer({
+          id: 'busy-labels',
+          type: 'symbol',
+          source: 'stations',
+          filter: ['all', ['==', ['get', 'role'], 'none'], ['>', ['get', 'busyRank'], 0]],
+          layout: {
+            visibility: vis,
+            'text-field': ['concat', '#', ['to-string', ['get', 'busyRank']], ' ', ['get', 'short']],
+            'text-offset': [0, 1.3],
+            'text-anchor': 'top',
+            'text-size': 12,
+          },
+          paint: { 'text-color': cssVar('--ink'), 'text-halo-color': cssVar('--bg'), 'text-halo-width': 1.5 },
+        });
         fitRoute(m, byId, sel.current, 0);
       };
       m.on('style.load', addLayers);
@@ -155,6 +227,15 @@ export function RouteDuel({
         const id = e.features?.[0]?.properties?.id;
         if (id) pick(String(id));
       });
+      m.on('click', 'peak-routes', (e) => {
+        const p = e.features?.[0]?.properties;
+        if (p?.from && p?.to && !m.queryRenderedFeatures(e.point, { layers: ['stations'] }).length) {
+          setFrom(String(p.from));
+          setTo(String(p.to));
+        }
+      });
+      m.on('mouseenter', 'peak-routes', () => (m.getCanvas().style.cursor = 'pointer'));
+      m.on('mouseleave', 'peak-routes', () => (m.getCanvas().style.cursor = ''));
       m.on('mouseenter', 'stations', () => (m.getCanvas().style.cursor = 'pointer'));
       m.on('mouseleave', 'stations', () => (m.getCanvas().style.cursor = ''));
       onScheme = () => m.setStyle(style());
@@ -169,6 +250,14 @@ export function RouteDuel({
     // stations never change on this page
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Show or hide the peaks layers.
+  useEffect(() => {
+    peaksRef.current = peaks;
+    const m = map.current;
+    if (!m?.isStyleLoaded()) return;
+    for (const id of PEAK_LAYERS) if (m.getLayer(id)) m.setLayoutProperty(id, 'visibility', peaks ? 'visible' : 'none');
+  }, [peaks]);
 
   // Repaint selection.
   useEffect(() => {
@@ -207,6 +296,16 @@ export function RouteDuel({
       >
         <h1 className="text-2xl font-bold">Map</h1>
         <p className="mt-1 text-sm text-muted">Tap a start station, then a finish.</p>
+        <SwitchField
+          label="Peaks"
+          hint={
+            mine
+              ? 'Busiest stations, most ridden routes, and your top route.'
+              : 'Busiest stations and most ridden routes.'
+          }
+          checked={peaks}
+          onCheckedChange={setPeaks}
+        />
 
         <div className="mt-4 grid grid-cols-[1fr_auto] items-end gap-x-2 gap-y-3">
           <div>
@@ -295,34 +394,86 @@ export function RouteDuel({
             />
           </div>
         ) : (
-          <div className="mt-5">
-            <Eyebrow>Popular duels</Eyebrow>
-            {popular.length === 0 ? (
-              <p className="text-muted">No public rides yet.</p>
-            ) : (
-              <ul className="divide-y divide-line">
-                {popular.map((r) => (
-                  <li key={`${r.fromId}-${r.toId}`}>
-                    <Link
-                      href={`/map?from=${r.fromId}&to=${r.toId}`}
-                      onClick={(e) => {
-                        e.preventDefault();
-                        setFrom(r.fromId);
-                        setTo(r.toId);
-                      }}
-                      className="flex items-center justify-between gap-3 py-2.5 hover:text-accent"
+          <div className="mt-5 space-y-5">
+            {peaks ? (
+              <>
+                {mine ? (
+                  <div>
+                    <Eyebrow>Your most ridden route</Eyebrow>
+                    <button
+                      type="button"
+                      onClick={() => (setFrom(mine.fromId), setTo(mine.toId))}
+                      className="flex w-full items-center justify-between gap-3 py-2.5 text-left hover:text-accent"
                     >
                       <span className="min-w-0 truncate font-semibold">
-                        {stationShort(r.fromName)} → {stationShort(r.toName)}
+                        <span
+                          className="mr-1.5 inline-block h-1 w-4 rounded-full bg-gold align-middle"
+                          aria-hidden="true"
+                        />
+                        {stationShort(mine.fromName)} → {stationShort(mine.toName)}
                       </span>
                       <span className="shrink-0 text-sm text-muted">
-                        {r.rides} rides{r.bestS ? ` · ${clock(r.bestS)}` : ''}
+                        {mine.rides} rides{mine.bestS ? ` · ${clock(mine.bestS)}` : ''}
                       </span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            )}
+                    </button>
+                    <p className="text-xs text-muted">Only you see this.</p>
+                  </div>
+                ) : null}
+                <div>
+                  <Eyebrow>Busiest stations</Eyebrow>
+                  {busiest.length === 0 ? (
+                    <p className="text-muted">No public rides yet.</p>
+                  ) : (
+                    <ol className="divide-y divide-line">
+                      {busiest.map((s, i) => (
+                        <li key={s.id}>
+                          <button
+                            type="button"
+                            onClick={() => pick(s.id)}
+                            className="flex w-full items-center justify-between gap-3 py-2 text-left hover:text-accent"
+                          >
+                            <span className="min-w-0 truncate font-semibold">
+                              <span className="mr-2 text-muted tabular-nums">#{i + 1}</span>
+                              {stationShort(s.name)}
+                            </span>
+                            <span className="shrink-0 text-sm text-muted">{s.rides} rides</span>
+                          </button>
+                        </li>
+                      ))}
+                    </ol>
+                  )}
+                </div>
+              </>
+            ) : null}
+            <div>
+              <Eyebrow>{peaks ? 'Most ridden routes' : 'Popular duels'}</Eyebrow>
+              {popular.length === 0 ? (
+                <p className="text-muted">No public rides yet.</p>
+              ) : (
+                <ul className="divide-y divide-line">
+                  {popular.map((r) => (
+                    <li key={`${r.fromId}-${r.toId}`}>
+                      <Link
+                        href={`/map?from=${r.fromId}&to=${r.toId}`}
+                        onClick={(e) => {
+                          e.preventDefault();
+                          setFrom(r.fromId);
+                          setTo(r.toId);
+                        }}
+                        className="flex items-center justify-between gap-3 py-2.5 hover:text-accent"
+                      >
+                        <span className="min-w-0 truncate font-semibold">
+                          {stationShort(r.fromName)} → {stationShort(r.toName)}
+                        </span>
+                        <span className="shrink-0 text-sm text-muted">
+                          {r.rides} rides{r.bestS ? ` · ${clock(r.bestS)}` : ''}
+                        </span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
           </div>
         )}
       </section>
@@ -356,6 +507,13 @@ function fitRoute(
 }
 
 function geojson(stations: StationPoint[], sel: { from: string | null; to: string | null }) {
+  const busyRank = new Map(
+    stations
+      .filter((s) => s.rides > 0)
+      .sort((a, b) => b.rides - a.rides)
+      .slice(0, BUSY_TOP)
+      .map((s, i) => [s.id, i + 1]),
+  );
   return {
     type: 'FeatureCollection' as const,
     features: stations.map((s) => ({
@@ -365,6 +523,7 @@ function geojson(stations: StationPoint[], sel: { from: string | null; to: strin
         id: s.id,
         short: stationShort(s.name),
         rides: s.rides,
+        busyRank: busyRank.get(s.id) ?? 0,
         role: s.id === sel.from ? 'from' : s.id === sel.to ? 'to' : 'none',
       },
     })),
@@ -392,5 +551,30 @@ function line(byId: Map<string, StationPoint>, sel: { from: string | null; to: s
             },
           ]
         : [],
+  };
+}
+
+function peakLines(byId: Map<string, StationPoint>, popular: PopularRoute[], mine: MyTopRoute | null) {
+  const routes = [...popular.map((r) => ({ ...r, kind: 'popular' })), ...(mine ? [{ ...mine, kind: 'mine' }] : [])];
+  return {
+    type: 'FeatureCollection' as const,
+    features: routes.flatMap((r) => {
+      const a = byId.get(r.fromId);
+      const b = byId.get(r.toId);
+      if (!a || !b) return [];
+      return [
+        {
+          type: 'Feature' as const,
+          geometry: {
+            type: 'LineString' as const,
+            coordinates: [
+              [a.lon, a.lat],
+              [b.lon, b.lat],
+            ],
+          },
+          properties: { kind: r.kind, from: r.fromId, to: r.toId, rides: r.rides },
+        },
+      ];
+    }),
   };
 }

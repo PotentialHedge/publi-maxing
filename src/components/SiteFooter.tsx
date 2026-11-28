@@ -22,6 +22,7 @@ export function SiteFooter() {
         <nav aria-label="Footer" className="flex gap-4">
           <Link href="/about">About</Link>
           <Link href="/privacy">Privacy</Link>
+          <a href="https://github.com/PotentialHedge/publi-maxing">GitHub</a>
         </nav>
       </div>
     </footer>

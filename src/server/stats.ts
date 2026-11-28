@@ -163,6 +163,27 @@ export async function popularRoutes(limit = 12): Promise<PopularRoute[]> {
     group by 1, 2, 3, 4 order by rides desc, riders desc limit ${limit}`);
 }
 
+export type MyTopRoute = {
+  fromId: string;
+  toId: string;
+  fromName: string;
+  toName: string;
+  rides: number;
+  bestS: number | null;
+};
+
+/** The rider's own most ridden Zürich route. Only ever shown to that rider (AGENTS.md). */
+export async function myTopRoute(riderId: string): Promise<MyTopRoute | null> {
+  const [r] = await rows<MyTopRoute>(sql`
+    select x.start_station_id as "fromId", x.end_station_id as "toId", a.name as "fromName", b.name as "toName",
+           count(*)::int as rides, min(x.duration_s) filter (where not x.implausible)::int as "bestS"
+    from rides x join stations a on a.id = x.start_station_id join stations b on b.id = x.end_station_id
+    where x.rider_id = ${riderId} and x.start_station_id <> x.end_station_id
+      and a.region_id = '36' and b.region_id = '36'
+    group by 1, 2, 3, 4 order by rides desc, "bestS" asc nulls last limit 1`);
+  return r ?? null;
+}
+
 /** Everything /me and /u/<nickname> show. */
 export async function riderStats(riderId: string) {
   const [tot] = await rows<{
