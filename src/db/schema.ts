@@ -61,7 +61,7 @@ export const consents = pgTable(
   (t) => [index('consents_rider').on(t.riderId)],
 );
 
-/** From GBFS station_information. Zürich is region 36. */
+/** From GBFS station_information. `region_id` is the city (src/lib/cities.ts); Zürich is 36. */
 export const stations = pgTable(
   'stations',
   {
@@ -127,7 +127,7 @@ export const importRuns = pgTable(
 
 /**
  * Bike routes on the road network between two stations, from an OSRM bike router.
- * Precomputed for every Zürich pair by scripts/precompute-paths.ts; filled on demand otherwise.
+ * Precomputed for every pair within a city by scripts/precompute-paths.ts; filled on demand otherwise.
  */
 export const roadPaths = pgTable(
   'road_paths',

@@ -3,7 +3,6 @@ import { z } from 'zod';
 import { db, schema, type Db } from '@/db';
 import { indexStations, type StationIndex } from './parse';
 
-export const ZURICH_REGION = '36';
 const GBFS = 'https://sharedmobility.ch/v2/gbfs/velospot/station_information';
 
 const Gbfs = z.object({

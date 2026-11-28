@@ -1,5 +1,5 @@
 /**
- * Bike routes on the road network between two stations. Every Zürich pair is computed once
+ * Bike routes on the road network between two stations. Every pair within a city is computed once
  * and cached in `road_paths` for good: precomputed in bulk (scripts/precompute-paths.ts,
  * against our own OSRM), and a pair that is still missing (a new station) is fetched once
  * on demand. "No route" is a final answer too and is cached as a row without a path; only
@@ -11,7 +11,7 @@
 import { and, eq, inArray } from 'drizzle-orm';
 import { db, schema } from '@/db';
 import { encodePolyline, simplify, type LonLat } from '@/lib/polyline';
-import { ZURICH_REGION } from './stations';
+import { CITY_IDS } from '@/lib/cities';
 
 export const PUBLIC_ROUTER = 'https://routing.openstreetmap.de/routed-bike';
 const GAP_MS = 1100;
@@ -76,8 +76,9 @@ function throttled<T>(fn: () => Promise<T>): Promise<T> {
 const inflight = new Map<string, Promise<RoadPath | null>>();
 
 /**
- * The road path between two Zürich stations: from the cache, or fetched once and cached for
- * good. Null if there is no route. Throws on a transient router failure (nothing cached).
+ * The road path between two stations of the same city: from the cache, or fetched once and
+ * cached for good. Null if there is no route (or the stations are in different cities).
+ * Throws on a transient router failure (nothing cached).
  */
 export async function roadPath(fromId: string, toId: string): Promise<RoadPath | null> {
   const t = schema.roadPaths;
@@ -93,12 +94,17 @@ export async function roadPath(fromId: string, toId: string): Promise<RoadPath |
   const p = (async () => {
     if (fromId === toId) return null;
     const st = await db()
-      .select({ id: schema.stations.id, lat: schema.stations.lat, lon: schema.stations.lon })
+      .select({
+        id: schema.stations.id,
+        lat: schema.stations.lat,
+        lon: schema.stations.lon,
+        regionId: schema.stations.regionId,
+      })
       .from(schema.stations)
-      .where(and(eq(schema.stations.regionId, ZURICH_REGION), inArray(schema.stations.id, [fromId, toId])));
+      .where(and(inArray(schema.stations.regionId, CITY_IDS), inArray(schema.stations.id, [fromId, toId])));
     const a = st.find((s) => s.id === fromId);
     const b = st.find((s) => s.id === toId);
-    if (!a || !b) return null;
+    if (!a || !b || a.regionId !== b.regionId) return null;
     const own = process.env.OSRM_URL;
     const path = await (own ? osrmRoute(own, a, b) : throttled(() => osrmRoute(PUBLIC_ROUTER, a, b)));
     await db()

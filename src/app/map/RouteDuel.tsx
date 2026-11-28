@@ -8,7 +8,9 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Board } from '@/components/Board';
 import { Button } from '@/components/ui/Button';
 import { Eyebrow } from '@/components/ui/Card';
+import { Combobox } from '@/components/ui/Combobox';
 import { Segmented } from '@/components/ui/Segmented';
+import type { City } from '@/lib/cities';
 import { cn } from '@/lib/cn';
 import { clock, km, stationShort, VEHICLE } from '@/lib/format';
 import { decodePolyline } from '@/lib/polyline';
@@ -25,7 +27,6 @@ type RouteData = {
   medianS: number | null;
 };
 
-const ZURICH: [number, number] = [8.5417, 47.3769];
 /** Thin dotted lines: round dots, spaced by the dash gap (in line widths). */
 const DOTTED = { layout: { 'line-cap': 'round' as const, 'line-join': 'round' as const }, dash: [0, 2] };
 
@@ -38,6 +39,8 @@ function cssVar(name: string) {
 }
 
 export function RouteDuel({
+  city,
+  cities,
   stations,
   popular,
   initialTop,
@@ -45,6 +48,8 @@ export function RouteDuel({
   initialTo,
   initialBoard,
 }: {
+  city: City;
+  cities: readonly City[];
   stations: StationPoint[];
   popular: PopularRoute[];
   initialTop: Top;
@@ -126,11 +131,11 @@ export function RouteDuel({
 
   // Keep the URL shareable and fetch the boards when both ends are set.
   useEffect(() => {
-    const q = new URLSearchParams();
+    const q = new URLSearchParams({ city: city.slug });
     if (from) q.set('from', from);
     if (to) q.set('to', to);
     if (top) q.set('top', String(top));
-    router.replace(q.size ? `${pathname}?${q}` : pathname, { scroll: false });
+    router.replace(`${pathname}?${q}`, { scroll: false });
     if (!from || !to || fetched?.key === `${from}>${to}`) return;
     const ac = new AbortController();
     fetch(`/api/routes?from=${from}&to=${to}`, { signal: ac.signal })
@@ -155,8 +160,9 @@ export function RouteDuel({
       const m = new ml.Map({
         container: mapEl.current,
         style: style(),
-        center: ZURICH,
-        zoom: 12,
+        // The whole city at first; a picked route zooms in once the layers are up.
+        bounds: cityBounds(stations),
+        fitBoundsOptions: { padding: mapPadding(Boolean(initialFrom && initialTo)), maxZoom: 13 },
         attributionControl: { compact: true },
       });
       map.current = m;
@@ -364,7 +370,7 @@ export function RouteDuel({
           ref={mapEl}
           className="h-full w-full"
           role="application"
-          aria-label="Map of PubliBike stations in Zürich. Use the Start and Finish menus to pick stations with the keyboard."
+          aria-label={`Map of PubliBike stations in ${city.name}. Use the Start and Finish menus to pick stations with the keyboard.`}
         />
       </div>
 
@@ -419,7 +425,14 @@ export function RouteDuel({
           </Button>
         </div>
         <div id={ids.sheet} className={sheetOpen ? undefined : 'max-md:hidden max-md:group-data-[dragging]:block'}>
-          <p className="mt-1 text-sm text-muted">Tap a start station, then a finish.</p>
+          <Combobox
+            label="City"
+            className="mt-1"
+            value={city.slug}
+            options={cities.map((c) => ({ value: c.slug, label: c.name }))}
+            onChange={(slug) => router.push(`${pathname}?city=${slug}${top ? `&top=${top}` : ''}`, { scroll: false })}
+          />
+          <p className="mt-3 text-sm text-muted">Tap a start station, then a finish.</p>
           <div className="mt-3 flex items-center justify-between gap-3">
             <span className="font-bold">Top routes</span>
             <Segmented
@@ -529,7 +542,7 @@ export function RouteDuel({
                     {popular.slice(0, top || 12).map((r, i) => (
                       <li key={`${r.fromId}-${r.toId}`}>
                         <Link
-                          href={`/map?from=${r.fromId}&to=${r.toId}`}
+                          href={`/map?city=${city.slug}&from=${r.fromId}&to=${r.toId}`}
                           onClick={(e) => {
                             e.preventDefault();
                             setFrom(r.fromId);
@@ -572,15 +585,29 @@ function fitRoute(
       [Math.min(a.lon, b.lon), Math.min(a.lat, b.lat)],
       [Math.max(a.lon, b.lon), Math.max(a.lat, b.lat)],
     ],
-    {
-      padding:
-        window.innerWidth >= 768
-          ? { top: 80, bottom: 80, right: 80, left: 480 }
-          : { top: 60, left: 40, right: 40, bottom: window.innerHeight * 0.55 + 20 },
-      maxZoom: 15,
-      duration,
-    },
+    { padding: mapPadding(), maxZoom: 15, duration },
   );
+}
+
+/** Room for the panel: a sidebar on the left from md up, the bottom sheet on phones (half open, or just its head). */
+function mapPadding(sheetOpen = true) {
+  if (window.innerWidth >= 768) return { top: 80, bottom: 80, right: 80, left: 480 };
+  return { top: 60, left: 40, right: 40, bottom: sheetOpen ? window.innerHeight * 0.55 + 20 : 110 };
+}
+
+/** The box around a city's stations (or Switzerland, if it has none). */
+function cityBounds(stations: StationPoint[]): [[number, number], [number, number]] {
+  if (!stations.length)
+    return [
+      [5.96, 45.82],
+      [10.49, 47.81],
+    ];
+  const lons = stations.map((s) => s.lon);
+  const lats = stations.map((s) => s.lat);
+  return [
+    [Math.min(...lons), Math.min(...lats)],
+    [Math.max(...lons), Math.max(...lats)],
+  ];
 }
 
 function geojson(stations: StationPoint[], sel: { from: string | null; to: string | null }) {

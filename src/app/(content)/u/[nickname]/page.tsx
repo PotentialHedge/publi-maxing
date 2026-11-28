@@ -21,7 +21,7 @@ export async function generateMetadata({ params }: { params: Promise<{ nickname:
   const name = decodeURIComponent(nickname);
   return {
     title: name,
-    description: `${name}'s PubliBike stats in Zürich: time in the saddle, rides, streaks and tickets saved.`,
+    description: `${name}'s PubliBike stats: time in the saddle, rides, streaks and tickets saved.`,
     openGraph: { type: 'profile', url: `/u/${encodeURIComponent(name)}` },
   };
 }

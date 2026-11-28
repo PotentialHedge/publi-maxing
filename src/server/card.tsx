@@ -143,7 +143,7 @@ export async function riderCard(nickname: string): Promise<ImageResponse | null>
                 border: rank === 1 ? 'none' : `2px solid ${C.line}`,
               }}
             >
-              #{rank} of {board.totals.riders} in Zürich
+              #{rank} of {board.totals.riders} riders
             </span>
           ) : null}
         </div>
@@ -162,7 +162,7 @@ export async function riderCard(nickname: string): Promise<ImageResponse | null>
       </div>
       <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 24, color: C.muted }}>
         <span>publi.potentialhedge.com/u/{rider.nickname}</span>
-        <span>≈ {int(s.tickets.tickets)} ZVV tickets not bought · estimate</span>
+        <span>≈ {int(s.tickets.tickets)} tram tickets not bought · estimate</span>
       </div>
     </Frame>,
     { ...CARD_SIZE, fonts: await loadFonts() },
@@ -187,7 +187,7 @@ export async function siteCard(): Promise<ImageResponse> {
         <Tile label="Time in the saddle" value={`${t.h}h`} gold />
       </div>
       <div style={{ display: 'flex', fontSize: 24, color: C.muted }}>
-        <span>Zürich leaderboards, route records and personal stats · publi.potentialhedge.com</span>
+        <span>PubliBike leaderboards, route records and personal stats · publi.potentialhedge.com</span>
       </div>
     </Frame>,
     { ...CARD_SIZE, fonts: await loadFonts() },

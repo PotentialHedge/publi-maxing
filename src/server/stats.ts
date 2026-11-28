@@ -4,7 +4,8 @@
  */
 import { sql, type SQL } from 'drizzle-orm';
 import { db } from '@/db';
-import { estimateTickets } from '@/lib/fares';
+import { CITY_IDS, type City } from '@/lib/cities';
+import { estimateTicketsByCity } from '@/lib/fares';
 
 export const WINDOWS = ['today', 'day', 'week', 'month', 'all'] as const;
 export type Window = (typeof WINDOWS)[number];
@@ -43,13 +44,17 @@ async function rows<T>(q: SQL): Promise<T[]> {
 
 export type BoardRow = { riderId: string; nickname: string; totalS: number; rides: number; distanceM: number };
 
-/** Per rider totals in the window, public riders plus (optionally) one private viewer. */
-async function totals(w: Window, includeRider?: string): Promise<BoardRow[]> {
+/**
+ * Per rider totals in the window, public riders plus (optionally) one private viewer. With a
+ * city, only rides that start there (a ride belongs to the city of its start station).
+ */
+async function totals(w: Window, includeRider?: string, city?: City): Promise<BoardRow[]> {
   return rows<BoardRow>(sql`
     select r.id as "riderId", r.nickname,
            sum(x.duration_s)::int as "totalS", count(*)::int as rides,
            coalesce(sum(x.distance_m), 0)::int as "distanceM"
     from rides x join riders r on r.id = x.rider_id
+    ${city ? sql`join stations s on s.id = x.start_station_id and s.region_id = ${city.id}` : sql``}
     where x.started_at >= ${since(w)}
       and (r.is_public ${includeRider ? sql`or r.id = ${includeRider}` : sql``})
     group by r.id, r.nickname`);
@@ -68,8 +73,8 @@ function rank(list: BoardRow[], key: 'totalS' | 'rides', you?: string): Ranked[]
   });
 }
 
-export async function leaderboards(w: Window, viewer?: { id: string; isPublic: boolean }) {
-  const list = await totals(w, viewer?.id);
+export async function leaderboards(w: Window, viewer?: { id: string; isPublic: boolean }, city?: City) {
+  const list = await totals(w, viewer?.id, city);
   const byTime = rank(list, 'totalS', viewer?.id);
   const byRides = rank(list, 'rides', viewer?.id);
   const hidePrivate = (l: Ranked[]) => l.filter((r) => r.riderId !== viewer?.id || viewer.isPublic);
@@ -101,19 +106,68 @@ export function vagueCount(n: number): string {
   return String(n);
 }
 
+/**
+ * Cities with a board of their own: at least MIN_RIDERS public riders have started a ride
+ * there (all time), so a city board never singles out the one person who rides in a town.
+ */
+export async function boardCityIds(): Promise<Set<string>> {
+  const list = await rows<{ id: string }>(sql`
+    select s.region_id as id
+    from rides x join riders r on r.id = x.rider_id join stations s on s.id = x.start_station_id
+    where r.is_public and s.region_id in ${IN_CITIES}
+    group by 1 having count(distinct r.id) >= ${MIN_RIDERS}`);
+  return new Set(list.map((c) => c.id));
+}
+
+/** The city where a rider starts most of their rides, if it is one we show. */
+export async function homeCityId(riderId: string): Promise<string | null> {
+  const [top] = await rows<{ id: string }>(sql`
+    select s.region_id as id from rides x join stations s on s.id = x.start_station_id
+    where x.rider_id = ${riderId} and s.region_id is not null
+    group by 1 order by count(*) desc limit 1`);
+  return top?.id ?? null;
+}
+
+/** `region_id in (...)` for the cities we show (constants from src/lib/cities.ts, not user input). */
+const IN_CITIES = sql.raw(`(${CITY_IDS.map((id) => `'${id}'`).join(',')})`);
+
+export type CityRow = { cityId: string; riders: number; rides: number; totalS: number; rank: number };
+
+/**
+ * Cities against each other in the window: public riders, rides and time, by the city each
+ * ride starts in. A city only appears once MIN_RIDERS public riders rode there in the window.
+ */
+export async function cityBoard(w: Window): Promise<CityRow[]> {
+  const list = await rows<Omit<CityRow, 'rank'>>(sql`
+    select s.region_id as "cityId", count(distinct r.id)::int as riders, count(*)::int as rides,
+           sum(x.duration_s)::int as "totalS"
+    from rides x join riders r on r.id = x.rider_id join stations s on s.id = x.start_station_id
+    where r.is_public and x.started_at >= ${since(w)}
+      and s.region_id in ${IN_CITIES}
+    group by 1 having count(distinct r.id) >= ${MIN_RIDERS}
+    order by "totalS" desc`);
+  return list.map((c, i) => ({ ...c, rank: i + 1 }));
+}
+
 export type StationPoint = { id: string; name: string; lat: number; lon: number; rides: number };
 
 /**
- * Zürich stations, with how many public rides start or end there: 0 unless at least
+ * A city's stations, with how many public rides start or end there: 0 unless at least
  * MIN_RIDERS public riders use the station.
  */
-export async function zurichStations(): Promise<StationPoint[]> {
+export async function cityStations(city: City): Promise<StationPoint[]> {
   return rows<StationPoint>(sql`
     select s.id, s.name, s.lat, s.lon,
       (select case when count(distinct x.rider_id) >= ${MIN_RIDERS} then count(*) else 0 end
         from rides x join riders r on r.id = x.rider_id
         where r.is_public and (x.start_station_id = s.id or x.end_station_id = s.id))::int as rides
-    from stations s where s.region_id = '36' order by s.name`);
+    from stations s where s.region_id = ${city.id} order by s.name`);
+}
+
+/** The city a station belongs to (its GBFS region), or null. */
+export async function stationRegion(stationId: string): Promise<string | null> {
+  const [s] = await rows<{ id: string | null }>(sql`select region_id as id from stations where id = ${stationId}`);
+  return s?.id ?? null;
 }
 
 export type RouteRecord = {
@@ -176,7 +230,7 @@ export type PopularRoute = {
   bestS: number;
 };
 
-export async function popularRoutes(limit = 12): Promise<PopularRoute[]> {
+export async function popularRoutes(city: City, limit = 12): Promise<PopularRoute[]> {
   return rows<PopularRoute>(sql`
     select x.start_station_id as "fromId", x.end_station_id as "toId",
            a.name as "fromName", b.name as "toName",
@@ -185,7 +239,7 @@ export async function popularRoutes(limit = 12): Promise<PopularRoute[]> {
     from rides x join riders r on r.id = x.rider_id
       join stations a on a.id = x.start_station_id join stations b on b.id = x.end_station_id
     where r.is_public and r.show_on_routes and x.start_station_id <> x.end_station_id
-      and a.region_id = '36' and b.region_id = '36'
+      and a.region_id = ${city.id} and b.region_id = ${city.id}
     group by 1, 2, 3, 4 having count(distinct x.rider_id) >= ${MIN_RIDERS}
     order by rides desc, riders desc limit ${limit}`);
 }
@@ -284,7 +338,8 @@ export async function riderStats(riderId: string) {
            end_station_name as "to", vehicle_type as "vehicleType"
     from rides where rider_id = ${riderId} order by started_at desc limit 10`);
 
-  // What the trips would have cost on ZVV (src/lib/fares.ts), and what PubliBike charged on top.
+  // What the trips would have cost on local transport in the city each one started in
+  // (src/lib/fares.ts), and what PubliBike charged on top.
   const fareRides = await rows<{
     startedAt: string;
     endedAt: string;
@@ -292,12 +347,15 @@ export async function riderStats(riderId: string) {
     distanceM: number | null;
     roundTrip: boolean;
     day: string;
+    cityId: string | null;
   }>(sql`
-    select started_at as "startedAt", ended_at as "endedAt", duration_s as "durationS", distance_m as "distanceM",
-           coalesce(start_station_id = end_station_id, start_station_name = end_station_name) as "roundTrip",
-           to_char(started_at at time zone 'Europe/Zurich', 'YYYY-MM-DD') as day
-    from rides where rider_id = ${riderId}`);
-  const tickets = estimateTickets(
+    select x.started_at as "startedAt", x.ended_at as "endedAt", x.duration_s as "durationS",
+           x.distance_m as "distanceM",
+           coalesce(x.start_station_id = x.end_station_id, x.start_station_name = x.end_station_name) as "roundTrip",
+           to_char(x.started_at at time zone 'Europe/Zurich', 'YYYY-MM-DD') as day,
+           s.region_id as "cityId"
+    from rides x left join stations s on s.id = x.start_station_id where x.rider_id = ${riderId}`);
+  const tickets = estimateTicketsByCity(
     fareRides.map((r) => ({ ...r, startedAt: new Date(r.startedAt), endedAt: new Date(r.endedAt) })),
   );
   const [fees] = await rows<{ rappen: number; rides: number; maxRappen: number }>(sql`
@@ -318,7 +376,7 @@ function zurichDay(ts: string): string {
 
 /**
  * What other people may see of a rider: aggregates only. Drops everything that says when
- * or where they ride (heatmap, stations, routes, latest rides) and their fees.
+ * or where they ride (heatmap, stations, routes, latest rides, cities) and their fees.
  */
 export function publicView(s: RiderStats): RiderStats {
   return {
@@ -329,6 +387,8 @@ export function publicView(s: RiderStats): RiderStats {
     topStations: [],
     topRoutes: [],
     recent: [],
+    // The total only: which cities someone rides in is theirs to know.
+    tickets: { ...s.tickets, cities: [] },
     fees: { ...s.fees, rappen: 0, rides: 0, maxRappen: 0 },
   };
 }

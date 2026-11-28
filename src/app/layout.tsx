@@ -13,7 +13,7 @@ export const metadata: Metadata = {
   metadataBase: new URL(process.env.APP_URL ?? 'http://localhost:3000'),
   title: { default: 'publimaxxing: PubliBike leaderboards', template: '%s · publimaxxing' },
   description:
-    'Who rides PubliBike the most in Zürich? Leaderboards, route records and personal stats. Unofficial, not affiliated with PubliBike.',
+    'Who rides PubliBike the most? Leaderboards for Zürich, Bern, Basel and every other PubliBike town, route records and personal stats. Unofficial, not affiliated with PubliBike.',
   openGraph: { siteName: 'publimaxxing', locale: 'en_CH', type: 'website' },
   twitter: { card: 'summary_large_image' },
 };

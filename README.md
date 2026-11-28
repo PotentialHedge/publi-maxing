@@ -1,6 +1,6 @@
 # publimaxxing
 
-PubliBike leaderboards, a route map and personal stats for Zürich, at
+PubliBike leaderboards, a route map and personal stats for every PubliBike/velospot town, at
 https://publi.potentialhedge.com.
 
 **Unofficial. Not affiliated with PubliBike AG or Velospot.**
@@ -8,8 +8,10 @@ https://publi.potentialhedge.com.
 Riders log in with their PubliBike phone number and the SMS code PubliBike sends them.
 After an explicit consent screen, we import their ride history (read-only) and then:
 
-- `/`: leaderboards for time riding and number of rides, over a day, week, month or all time
-- `/map`: a map of Zürich. Pick two stations to see the fastest riders between them and who rides that route most
+- `/`: leaderboards for time riding and number of rides, over a day, week, month or all time, for all of
+  Switzerland or one city (a city gets a board once `MIN_RIDERS` public riders ride there; riders default
+  to the city they ride in most)
+- `/map`: a map of one city (picked with `?city=`, else where you ride most, else Zürich). Pick two stations to see the fastest riders between them and who rides that route most
 - `/me`: personal stats (totals, streaks, monthly chart, weekday × hour heatmap, top routes with your rank on each), settings, export and delete
 - `/u/<nickname>`: public profile (aggregates only)
 

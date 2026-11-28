@@ -30,6 +30,7 @@ describe('publicView', () => {
     topRoutes: [{ fromId: '1', toId: '2' }],
     recent: [{ startedAt: '2026-11-28T07:12:00.000Z' }],
     fees: { rappen: 250, rides: 1, maxRappen: 250 },
+    tickets: { trips: 3, tickets: 3, rappen: 1380, cities: [{ cityId: '36', trips: 3, tickets: 3, rappen: 1380 }] },
     months: [{ month: '2026-11', rides: 3, totalS: 900 }],
   } as unknown as RiderStats;
 
@@ -40,6 +41,8 @@ describe('publicView', () => {
     expect(p.topRoutes).toEqual([]);
     expect(p.recent).toEqual([]);
     expect(p.fees).toMatchObject({ rappen: 0, rides: 0, maxRappen: 0 });
+    // The ticket total stays; the cities it was earned in do not.
+    expect(p.tickets).toMatchObject({ tickets: 3, rappen: 1380, cities: [] });
     expect(p.months).toEqual(s.months);
   });
 

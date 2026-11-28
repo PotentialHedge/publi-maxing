@@ -8,8 +8,8 @@ export default function About() {
     <Prose>
       <h1>About publimaxxing</h1>
       <p>
-        publimaxxing turns your PubliBike ride history into leaderboards, route records and personal stats for Zürich.
-        It is a fan project by <a href="https://potentialhedge.com">Potential Hedge</a>.
+        publimaxxing turns your PubliBike ride history into leaderboards, route records and personal stats, in every
+        town with PubliBike bikes. It is a fan project by <a href="https://potentialhedge.com">Potential Hedge</a>.
       </p>
       <h2>Not affiliated with PubliBike</h2>
       <p>

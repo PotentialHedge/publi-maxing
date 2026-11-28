@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
-import { FARES, SHORT_TRIP_M } from '@/lib/fares';
+import { cityById } from '@/lib/cities';
+import { FARES, type FareTable } from '@/lib/fares';
 import { chf, chfAmount, clock, hms, int, km, stationShort, VEHICLE } from '@/lib/format';
 import type { RiderStats } from '@/server/stats';
 import { Heatmap, MonthBars } from './charts';
@@ -170,12 +171,12 @@ function TramCompare({ s, privateDetails }: { s: RiderStats; privateDetails?: bo
       </h2>
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <Stat
-          label="ZVV tickets saved"
+          label="Tickets saved"
           value={int(t.tickets)}
           sub={`for ${int(t.trips)} trips${t.dayPasses ? `, ${t.dayPasses} as day passes` : ''}`}
           accent
         />
-        <Stat label="Ticket value" unit="CHF" value={chfAmount(t.rappen)} sub="at ZVV single fares" />
+        <Stat label="Ticket value" unit="CHF" value={chfAmount(t.rappen)} sub="at local single fares" />
         {privateDetails ? (
           <>
             <Stat
@@ -197,16 +198,43 @@ function TramCompare({ s, privateDetails }: { s: RiderStats; privateDetails?: bo
           </>
         ) : null}
       </div>
+      {t.cities.length ? (
+        <ul className="divide-y divide-line rounded-card bg-surface px-4 ring-1 ring-line">
+          {t.cities.map((c) => {
+            const f = FARES[c.cityId];
+            return (
+              <li key={c.cityId} className="flex flex-wrap items-baseline justify-between gap-x-4 py-2.5">
+                <span className="font-semibold">
+                  {cityById(c.cityId)?.name ?? c.cityId} <span className="font-normal text-muted">({f.network})</span>
+                </span>
+                <span className="text-sm text-muted">
+                  {int(c.tickets)} tickets for {int(c.trips)} trips · {chf(c.rappen)}
+                </span>
+                <span className="basis-full text-sm text-muted">{fareRule(f)}</span>
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
       <p className="text-sm text-muted">
-        Each ride between two different stations counts as a trip you would otherwise have taken by tram or bus. A trip
-        up to {km(SHORT_TRIP_M)} (straight line) and {FARES.short.validS / 60} minutes is a {FARES.short.label} (
-        {chf(FARES.short.rappen)}); anything else is a {FARES.hour.label} ticket ({chf(FARES.hour.rappen)}). A ride that
-        ends while the last ticket is still valid needs no new one, and a day never costs more than a {FARES.day.label}{' '}
-        ticket ({chf(FARES.day.rappen)}). Full fare, 2nd class.
+        Each ride between two different stations counts as a trip you would otherwise have taken by tram or bus, priced
+        at the single fares of the town where it starts: a short-hop ticket for a short hop where there is one, else an
+        ordinary single ticket. A ride that ends while the last ticket is still valid needs no new one, and a day never
+        costs more than a day ticket. Full fare, 2nd class. Towns without a fare table here are not counted.
         {privateDetails
           ? ' Overdraft fees are what PubliBike charged on top of your subscription, as listed in your ride history. The price of the subscription itself is not counted.'
           : ''}
       </p>
     </section>
   );
+}
+
+/** "Up to 1.5 km and 30 min: Kurzstrecke (CHF 2.80). Else 1 h, zone 110 (CHF 4.60). Day cap: 24 h, zone 110 (CHF 9.20)." */
+function fareRule(f: FareTable) {
+  const parts = [];
+  if (f.short)
+    parts.push(`Up to ${km(f.short.maxM)} and ${f.short.validS / 60} min: ${f.short.label} (${chf(f.short.rappen)}).`);
+  parts.push(`${f.short ? 'Else' : 'Each trip'}: ${f.hour.label} (${chf(f.hour.rappen)}).`);
+  if (f.day) parts.push(`Day cap: ${f.day.label} (${chf(f.day.rappen)}).`);
+  return parts.join(' ');
 }

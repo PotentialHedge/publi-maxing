@@ -14,9 +14,12 @@
   the month (not the day), per-route counts are rough, and place aggregates need at least
   `MIN_RIDERS` riders (`src/server/stats.ts`). Public profiles go through `publicView`. Never show the time of day of a ride, the weekday/hour heatmap, top stations, or
   a rider's top routes to anyone but the rider.
+- Cities are GBFS regions, listed in `src/lib/cities.ts`; a ride belongs to the city of its start
+  station. A city gets its own leaderboard only once `MIN_RIDERS` public riders ride there, and
+  which cities a rider rides in is private (`publicView` drops the per-city ticket breakdown).
 - The disclaimer banner (`src/components/Disclaimer.tsx`) stays on every page.
-- Map road paths: `road_paths` holds the bike route for every ordered pair of Zürich stations
-  (~86k rows, ~30 MB). Fill it with our own OSRM (`scripts/osrm-prepare.sh`, the `osrm` service
+- Map road paths: `road_paths` holds the bike route for every ordered pair of stations within the
+  same city (`src/lib/cities.ts`; ~420k rows, ~150 MB). Fill it with our own OSRM (`scripts/osrm-prepare.sh`, the `osrm` service
   in the dev compose, then `OSRM_URL=… npm run paths:precompute`), never the public router.
   Re-run after a station refresh; missing pairs are fetched once on demand.
 - Migrations run as their own step (`npm run db:migrate`), never at app start.

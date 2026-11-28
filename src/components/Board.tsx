@@ -21,10 +21,12 @@ export function Board({
   valueLabel,
   entries,
   empty,
+  nameLabel = 'Rider',
 }: {
   id: string;
   title: string;
   valueLabel: string;
+  nameLabel?: string;
   entries: BoardEntry[];
   empty: ReactNode;
 }) {
@@ -40,7 +42,7 @@ export function Board({
               #
             </th>
             <th scope="col" className="w-full py-2 font-bold">
-              Rider
+              {nameLabel}
             </th>
             <th scope="col" className="px-5 py-2 text-right font-bold whitespace-nowrap">
               {valueLabel}
