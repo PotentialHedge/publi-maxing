@@ -40,7 +40,7 @@ export function SwitchField({
         aria-describedby={hint ? `${id}-hint` : undefined}
         className="relative mt-0.5 h-7 w-12 shrink-0 rounded-full bg-surface-2 ring-1 ring-line transition data-[state=checked]:bg-accent disabled:opacity-50"
       >
-        <S.Thumb className="block size-5 translate-x-1 rounded-full bg-white shadow transition data-[state=checked]:translate-x-6" />
+        <S.Thumb className="block size-5 translate-x-1 rounded-full bg-white transition data-[state=checked]:translate-x-6" />
       </S.Root>
     </div>
   );

@@ -24,7 +24,7 @@ export const riders = pgTable(
     nickname: text('nickname').notNull(),
     /** Shown on leaderboards and at /u/<nickname>. Opt-in on the consent screen. */
     isPublic: boolean('is_public').notNull().default(false),
-    /** Also listed on the route boards (/routes). Only matters when isPublic. */
+    /** Also listed on the route boards (/map). Only matters when isPublic. */
     showOnRoutes: boolean('show_on_routes').notNull().default(true),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     lastImportAt: timestamp('last_import_at', { withTimezone: true }),
@@ -109,6 +109,8 @@ export const rides = pgTable(
     distanceM: integer('distance_m'),
     /** Excluded from route records (same station, too fast, too short). */
     implausible: boolean('implausible').notNull().default(false),
+    /** What PubliBike charged on top of the subscription (velospot creditUsed), Rappen. */
+    feeRappen: integer('fee_rappen').notNull().default(0),
     /** The ride as velospot returned it, minus vehicle and invoice ids. */
     raw: jsonb('raw').notNull(),
   },

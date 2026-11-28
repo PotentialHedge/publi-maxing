@@ -5,7 +5,7 @@ export function SiteFooter() {
     <footer className="mt-16 border-t border-line">
       <div className="mx-auto flex max-w-5xl flex-wrap justify-between gap-4 px-4 py-8 text-sm text-muted">
         <p>
-          publimaxing is an independent project by{' '}
+          publimaxxing is an independent project by{' '}
           <a href="https://potentialhedge.com" className="underline underline-offset-2">
             Potential Hedge
           </a>
@@ -14,6 +14,10 @@ export function SiteFooter() {
             sharedmobility.ch
           </a>
           .
+        </p>
+        <p className="basis-full">
+          Not affiliated with, endorsed by or connected to PubliBike AG or Velospot. PubliBike is a trademark of
+          PubliBike AG; it is used here only to say which service this site works with.
         </p>
         <nav aria-label="Footer" className="flex gap-4">
           <Link href="/about">About</Link>

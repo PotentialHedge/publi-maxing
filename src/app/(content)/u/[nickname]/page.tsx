@@ -25,8 +25,8 @@ export default async function RiderPage({ params }: { params: Promise<{ nickname
   const rider = await publicRider(decodeURIComponent(nickname));
   if (!rider) notFound();
   const s = await riderStats(rider.id);
-  // Public profile: aggregates only. Route records only if the rider shows on routes.
-  const shown = rider.showOnRoutes ? s : { ...s, topRoutes: [] };
+  // Public profile: aggregates only. A rider's routes say where they live and work.
+  const shown = { ...s, topRoutes: [] };
   return (
     <RiderProfile
       s={shown}

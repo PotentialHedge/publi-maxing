@@ -31,7 +31,7 @@ export async function GET() {
   return new Response(body, {
     headers: {
       'Content-Type': 'application/json',
-      'Content-Disposition': `attachment; filename="publimaxing-${rider.nickname}.json"`,
+      'Content-Disposition': `attachment; filename="publimaxxing-${rider.nickname}.json"`,
       'Cache-Control': 'no-store',
     },
   });

@@ -29,3 +29,9 @@ export function stationShort(name: string): string {
 }
 
 export const VEHICLE: Record<number, string> = { 1: 'Bike', 2: 'E-bike', 3: 'Bike', 4: 'Cargo', 5: 'E-scooter' };
+
+const chfFmt = new Intl.NumberFormat('de-CH', { style: 'currency', currency: 'CHF', minimumFractionDigits: 2 });
+/** 26810 → "CHF 268.10". */
+export function chf(rappen: number): string {
+  return chfFmt.format(rappen / 100);
+}

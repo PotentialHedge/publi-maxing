@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
-import { clock, hms, int, km, stationShort, VEHICLE } from '@/lib/format';
+import { FARES, SHORT_TRIP_M } from '@/lib/fares';
+import { chf, clock, hms, int, km, stationShort, VEHICLE } from '@/lib/format';
 import type { RiderStats } from '@/server/stats';
 import { Heatmap, MonthBars } from './charts';
 import { Card, Eyebrow } from './ui/Card';
@@ -55,6 +56,8 @@ export function RiderProfile({
         <Stat label="E-bike share" value={`${Math.round(t.ebikeShare * 100)}%`} />
       </div>
 
+      <TramCompare s={s} privateDetails={privateDetails} />
+
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
           <Eyebrow>Every month</Eyebrow>
@@ -70,35 +73,37 @@ export function RiderProfile({
       </div>
 
       <div className="grid gap-4 lg:grid-cols-[3fr_2fr]">
-        <Card>
-          <Eyebrow>Top routes & records</Eyebrow>
-          <ul className="divide-y divide-line">
-            {s.topRoutes.map((r) => (
-              <li key={`${r.fromId}-${r.toId}`}>
-                <Link
-                  href={`/routes?from=${r.fromId}&to=${r.toId}`}
-                  className="flex items-center justify-between gap-3 py-2.5 hover:text-accent"
-                >
-                  <span className="min-w-0">
-                    <span className="block truncate font-semibold">
-                      {stationShort(r.fromName)} → {stationShort(r.toName)}
+        {privateDetails ? (
+          <Card>
+            <Eyebrow>Top routes & records (only you see this)</Eyebrow>
+            <ul className="divide-y divide-line">
+              {s.topRoutes.map((r) => (
+                <li key={`${r.fromId}-${r.toId}`}>
+                  <Link
+                    href={`/map?from=${r.fromId}&to=${r.toId}`}
+                    className="flex items-center justify-between gap-3 py-2.5 hover:text-accent"
+                  >
+                    <span className="min-w-0">
+                      <span className="block truncate font-semibold">
+                        {stationShort(r.fromName)} → {stationShort(r.toName)}
+                      </span>
+                      <span className="text-sm text-muted">
+                        {r.rides} rides{r.bestS ? ` · best ${clock(r.bestS)}` : ''}
+                      </span>
                     </span>
-                    <span className="text-sm text-muted">
-                      {r.rides} rides{r.bestS ? ` · best ${clock(r.bestS)}` : ''}
-                    </span>
-                  </span>
-                  {r.rank ? (
-                    <span
-                      className={`shrink-0 rounded-full px-2.5 py-1 text-sm font-bold ${r.rank === 1 ? 'bg-gold text-black' : 'bg-surface-2'}`}
-                    >
-                      #{r.rank} of {r.of}
-                    </span>
-                  ) : null}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </Card>
+                    {r.rank ? (
+                      <span
+                        className={`shrink-0 rounded-full px-2.5 py-1 text-sm font-bold ${r.rank === 1 ? 'bg-gold text-black' : 'bg-surface-2'}`}
+                      >
+                        #{r.rank} of {r.of}
+                      </span>
+                    ) : null}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        ) : null}
         {privateDetails ? (
           <Card>
             <Eyebrow>Home turf (only you see this)</Eyebrow>
@@ -151,5 +156,51 @@ export function RiderProfile({
         </Card>
       ) : null}
     </div>
+  );
+}
+
+/** Tickets the rides replaced, and (for the rider only) what PubliBike charged on top. */
+function TramCompare({ s, privateDetails }: { s: RiderStats; privateDetails?: boolean }) {
+  const t = s.tickets;
+  const net = t.rappen - s.fees.rappen;
+  return (
+    <section aria-labelledby="tram-heading" className="space-y-3">
+      <h2 id="tram-heading" className="text-xl font-bold">
+        Versus the tram <span className="text-base font-normal text-muted">(estimate)</span>
+      </h2>
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <Stat
+          label="ZVV tickets saved"
+          value={int(t.tickets)}
+          sub={`for ${int(t.trips)} trips${t.dayPasses ? `, ${t.dayPasses} as day passes` : ''}`}
+          accent
+        />
+        <Stat label="Ticket value" value={chf(t.rappen)} sub="at ZVV single fares" />
+        {privateDetails ? (
+          <>
+            <Stat
+              label="Overdraft fees paid"
+              value={chf(s.fees.rappen)}
+              sub={
+                s.fees.rides
+                  ? `on ${int(s.fees.rides)} rides · biggest ${chf(s.fees.maxRappen)}`
+                  : 'never charged extra'
+              }
+            />
+            <Stat label="Saved (only you see this)" value={chf(net)} sub="ticket value − overdraft fees" />
+          </>
+        ) : null}
+      </div>
+      <p className="text-sm text-muted">
+        Each ride between two different stations counts as a trip you would otherwise have taken by tram or bus. A trip
+        up to {km(SHORT_TRIP_M)} (straight line) and {FARES.short.validS / 60} minutes is a {FARES.short.label} (
+        {chf(FARES.short.rappen)}); anything else is a {FARES.hour.label} ticket ({chf(FARES.hour.rappen)}). A ride that
+        ends while the last ticket is still valid needs no new one, and a day never costs more than a {FARES.day.label}{' '}
+        ticket ({chf(FARES.day.rappen)}). Full fare, 2nd class.
+        {privateDetails
+          ? ' Overdraft fees are what PubliBike charged on top of your subscription, as listed in your ride history. The price of the subscription itself is not counted.'
+          : ''}
+      </p>
+    </section>
   );
 }

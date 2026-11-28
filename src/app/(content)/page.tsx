@@ -9,7 +9,7 @@ import { leaderboards, parseWindow, WINDOW_LABEL, WINDOWS } from '@/server/stats
 
 export const dynamic = 'force-dynamic';
 
-const WINDOW_SHORT = { day: 'Day', week: 'Week', month: 'Month', all: 'All time' } as const;
+const WINDOW_SHORT = { today: 'Today', day: '24 h', week: 'Week', month: 'Month', all: 'All time' } as const;
 
 export default async function Home({ searchParams }: { searchParams: Promise<{ w?: string; deleted?: string }> }) {
   const sp = await searchParams;
@@ -29,7 +29,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ w
       <section className="flex flex-wrap items-end justify-between gap-6">
         <div className="max-w-xl">
           <h1 className="text-4xl leading-tight font-bold sm:text-5xl">
-            Who&rsquo;s <span className="text-accent">maxing</span> PubliBike?
+            Who&rsquo;s <span className="text-accent">maxxing</span> PubliBike?
           </h1>
           <p className="mt-3 text-lg text-muted">
             Zürich&rsquo;s PubliBike riders, ranked by time in the saddle. Log in with your PubliBike number to import
@@ -56,7 +56,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ w
       </div>
 
       {rider && b.you?.time ? (
-        <p className="rounded-card bg-accent/12 px-5 py-3 ring-1 ring-accent/40">
+        <p className="rounded-card bg-accent-soft px-5 py-3 ring-1 ring-accent">
           {rider.isPublic ? 'You are' : 'You would be'} <strong>#{b.you.time.rank}</strong> by time and{' '}
           <strong>#{b.you.rides?.rank}</strong> by rides ({WINDOW_LABEL[w].toLowerCase()}).
           {!rider.isPublic ? (

@@ -29,7 +29,7 @@ export default function Privacy() {
       <ul>
         <li>Your nickname and totals (time, number of rides, distance) on the leaderboards and your profile page.</li>
         <li>
-          If you also leave &ldquo;Show me on route duels&rdquo; on: your best time per route and how often you rode it,
+          If you also leave &ldquo;Show me on the map&rdquo; on: your best time per route and how often you rode it,
           with the date but never the time of day.
         </li>
       </ul>

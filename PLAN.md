@@ -1,4 +1,4 @@
-# publimaxing — project plan
+# publimaxxing — project plan
 
 Status: **M0–M6 done and live at https://publi.potentialhedge.com (2026-11-28).** Left from M7: an end-to-end test of the real login with a fresh OTP on prod, and polish.
 
@@ -94,7 +94,7 @@ The [PubliBike AGB](https://www.publibike.ch/de/agb) say:
    bold numbers), with the mood flipped:
    - **Dark first** (light theme also supported), with their brand colour pushed toward a
      more saturated, "competitive" accent.
-   - Copy is cheeky and stats-obsessed ("maxing", ranks, PRs, streaks).
+   - Copy is cheeky and stats-obsessed ("maxxing", ranks, PRs, streaks).
    - Small visual winks (the same card shapes, the station pin silhouette), but nothing
      confusable with the real app.
 3. **Components:** a small design system in `src/components/ui/` on Radix primitives
@@ -183,7 +183,7 @@ boards.
 
 ## 7. Decisions (agreed 2026-11-28)
 
-1. **Name:** publimaxing.
+1. **Name:** publimaxxing.
 2. **Visibility:** opt-in, with the box ticked by default on the consent screen.
 3. **Re-sync:** one-time import by default, nightly re-sync opt-in.
 4. **No** heads-up email to PubliBike.

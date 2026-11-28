@@ -6,14 +6,14 @@ export const metadata: Metadata = { title: 'About' };
 export default function About() {
   return (
     <Prose>
-      <h1>About publimaxing</h1>
+      <h1>About publimaxxing</h1>
       <p>
-        publimaxing turns your PubliBike ride history into leaderboards, route records and personal stats for Zürich. It
-        is a fan project by <a href="https://potentialhedge.com">Potential Hedge</a>.
+        publimaxxing turns your PubliBike ride history into leaderboards, route records and personal stats for Zürich.
+        It is a fan project by <a href="https://potentialhedge.com">Potential Hedge</a>.
       </p>
       <h2>Not affiliated with PubliBike</h2>
       <p>
-        publimaxing is{' '}
+        publimaxxing is{' '}
         <strong>
           not affiliated with, endorsed by, sponsored by or otherwise connected to PubliBike AG, Velospot or PostAuto
         </strong>

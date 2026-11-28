@@ -34,7 +34,7 @@ export function Heatmap({ cells }: { cells: { dow: number; hour: number; rides: 
                   <span
                     role="img"
                     aria-label={`${DAYS[d]} ${h}:00, ${n} rides`}
-                    className="h-5 rounded-[4px] ring-1 ring-line/60"
+                    className="h-5 rounded-[4px] ring-1 ring-line"
                     style={{ background: n ? `rgb(from var(--accent) r g b / ${alpha[step(n)]})` : 'var(--surface-2)' }}
                   />
                 </Tooltip>
@@ -68,7 +68,7 @@ export function MonthBars({ months }: { months: { month: string; rides: number; 
                 className="group flex h-full min-w-0 flex-1 flex-col justify-end"
               >
                 <div
-                  className="rounded-t-[4px] bg-accent transition group-hover:brightness-125"
+                  className="rounded-t-[4px] bg-accent transition group-hover:bg-accent-hover"
                   style={{ height: `${Math.max(2, (m.totalS / max) * 100)}%` }}
                 />
                 <span className="mt-1 truncate text-center text-[10px] text-muted">

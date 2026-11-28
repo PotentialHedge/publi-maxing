@@ -1,11 +1,11 @@
 /**
- * The few read-only velospot calls publimaxing makes (docs/velospot-api.md).
+ * The few read-only velospot calls publimaxxing makes (docs/velospot-api.md).
  * Nothing here may rent, unlock, pay or change an account.
  */
 import { z } from 'zod';
 
 const BASE = 'https://velospot.info/customer/public/api/pbvsng';
-const UA = 'publimaxing/0.1 (+https://publi.potentialhedge.com/about)';
+const UA = 'publimaxxing/0.1 (+https://publi.potentialhedge.com/about)';
 
 export class VelospotError extends Error {
   constructor(
@@ -59,6 +59,10 @@ export const RideSchema = z.object({
   status: z.string().nullish(),
   vehicleType: z.number().nullish(),
   usedSubscription: z.string().nullish(),
+  /** Minutes the subscription covered. */
+  usedDurationIncluded: z.number().nullish(),
+  /** CHF charged for the ride on top of the subscription (the "overdraft"). */
+  creditUsed: z.number().nullish(),
 });
 export type VelospotRide = z.infer<typeof RideSchema>;
 

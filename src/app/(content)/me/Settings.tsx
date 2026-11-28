@@ -126,7 +126,7 @@ export function Settings(props: { nickname: string; isPublic: boolean; showOnRou
           onCheckedChange={(v) => save({ isPublic: v })}
         />
         <SwitchField
-          label="Show me on route duels"
+          label="Show me on the map"
           hint="Your best times between stations, with the date (never the time of day)."
           checked={props.showOnRoutes}
           disabled={!props.isPublic}
@@ -147,7 +147,7 @@ export function Settings(props: { nickname: string; isPublic: boolean; showOnRou
         />
       </div>
       {err ? (
-        <p role="alert" className="mt-2 text-[#ff8a9c]">
+        <p role="alert" className="mt-2 text-danger-ink">
           {err}
         </p>
       ) : null}

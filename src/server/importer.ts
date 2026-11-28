@@ -14,9 +14,10 @@ export async function storeRides(riderId: string, rides: VelospotRide[], st: Sta
   const inserted = await d
     .insert(schema.rides)
     .values(rows)
-    .onConflictDoNothing({ target: schema.rides.pbRideId })
-    .returning({ id: schema.rides.id });
-  return inserted.length;
+    // A charge can be settled after the ride first shows up, so refresh it on re-import.
+    .onConflictDoUpdate({ target: schema.rides.pbRideId, set: { feeRappen: sql`excluded.fee_rappen` } })
+    .returning({ isNew: sql<boolean>`xmax = 0` });
+  return inserted.filter((r) => r.isNew).length;
 }
 
 /**

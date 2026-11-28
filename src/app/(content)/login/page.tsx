@@ -9,7 +9,7 @@ export default async function LoginPage() {
   if (await currentRider()) redirect('/me');
   return (
     <div className="mx-auto max-w-md pt-6">
-      <div className="mx-auto mb-5 grid size-14 place-items-center rounded-full bg-mauve/60 text-white shadow-md">
+      <div className="mx-auto mb-5 grid size-14 place-items-center rounded-full bg-mauve text-white">
         <svg
           viewBox="0 0 24 24"
           className="size-7"
@@ -29,6 +29,10 @@ export default async function LoginPage() {
       <p className="mt-3 text-center text-muted">
         Use the phone number of your PubliBike account. PubliBike texts you a code; we use it once to read your ride
         history. Nothing is imported until you agree on the next screen.
+      </p>
+      <p role="note" className="mt-4 rounded-card bg-surface-2 px-4 py-3 text-center text-sm">
+        <strong>This is not the PubliBike website.</strong> publimaxxing is an independent fan project, not affiliated
+        with PubliBike AG or Velospot. Only enter your number here if you want your rides on these boards.
       </p>
       <LoginForm />
     </div>

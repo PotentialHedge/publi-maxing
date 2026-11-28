@@ -1,7 +1,8 @@
 /*
- * publimaxing: the evil twin of the PubliBike app. Same bones (a humanist sans in the
- * Frutiger mould, aubergine and magenta, white rounded cards, pill buttons with a drop
- * shadow), but dark by default, louder, and obsessed with ranks.
+ * publimaxxing: the evil twin of the PubliBike app. Same bones (a humanist sans in the
+ * Frutiger mould, aubergine and magenta, rounded cards, pill buttons), but dark by
+ * default, louder, and obsessed with ranks. Strictly flat: solid fills only, no
+ * shadows, glows, blurs or gradients.
  */
 @import 'tailwindcss';
 
@@ -10,7 +11,7 @@
 
   /* PubliBike's own colours, for reference: #4c2441 aubergine, #6f4f67 mauve, #9f277d magenta, #f5f5f5 page. */
   --bg-light: #f4eef2;
-  --bg-dark: #13070f;
+  --bg-dark: #0a0308; /* = --chrome-dark: one flat black behind everything */
   --surface-light: #ffffff;
   --surface-dark: #1f0e1a;
   --surface-2-light: #ece2e9;
@@ -23,12 +24,28 @@
   --line-dark: #3a2133;
   --chrome-light: #2b0f23;
   --chrome-dark: #0a0308;
+  --chrome-2-light: #4a2440;
+  --chrome-2-dark: #2a1424;
+  --chrome-ink-light: #d9c4d3;
+  --chrome-ink-dark: #b59cad;
   --accent-light: #c01884;
   --accent-dark: #ff4fb8;
   --accent-ink-light: #ffffff;
   --accent-ink-dark: #22000f;
+  --accent-hover-light: #a3126f;
+  --accent-hover-dark: #ff78ca;
+  --accent-soft-light: #f7dcec;
+  --accent-soft-dark: #3d1431;
+  --danger-light: #b3122f;
+  --danger-dark: #e0334f;
+  --danger-soft-light: #fbdde2;
+  --danger-soft-dark: #3d1219;
+  --danger-ink-light: #8a0d24;
+  --danger-ink-dark: #ff9aa9;
   --mauve-light: #6f4f67;
   --mauve-dark: #8c6a83;
+  --mauve-hover-light: #5c3f55;
+  --mauve-hover-dark: #a07e97;
   --gold-light: #a86d00;
   --gold-dark: #ffc54d;
   --lime-light: #477a00;
@@ -41,9 +58,17 @@
   --muted: var(--muted-dark);
   --line: var(--line-dark);
   --chrome: var(--chrome-dark);
+  --chrome-2: var(--chrome-2-dark);
+  --chrome-ink: var(--chrome-ink-dark);
   --accent: var(--accent-dark);
   --accent-ink: var(--accent-ink-dark);
+  --accent-hover: var(--accent-hover-dark);
+  --accent-soft: var(--accent-soft-dark);
+  --danger: var(--danger-dark);
+  --danger-soft: var(--danger-soft-dark);
+  --danger-ink: var(--danger-ink-dark);
   --mauve: var(--mauve-dark);
+  --mauve-hover: var(--mauve-hover-dark);
   --gold: var(--gold-dark);
   --lime: var(--lime-dark);
 
@@ -55,9 +80,17 @@
     --muted: var(--muted-light);
     --line: var(--line-light);
     --chrome: var(--chrome-light);
+    --chrome-2: var(--chrome-2-light);
+    --chrome-ink: var(--chrome-ink-light);
     --accent: var(--accent-light);
     --accent-ink: var(--accent-ink-light);
+    --accent-hover: var(--accent-hover-light);
+    --accent-soft: var(--accent-soft-light);
+    --danger: var(--danger-light);
+    --danger-soft: var(--danger-soft-light);
+    --danger-ink: var(--danger-ink-light);
     --mauve: var(--mauve-light);
+    --mauve-hover: var(--mauve-hover-light);
     --gold: var(--gold-light);
     --lime: var(--lime-light);
   }
@@ -74,9 +107,17 @@
   --color-muted: var(--muted);
   --color-line: var(--line);
   --color-chrome: var(--chrome);
+  --color-chrome-2: var(--chrome-2);
+  --color-chrome-ink: var(--chrome-ink);
   --color-accent: var(--accent);
   --color-accent-ink: var(--accent-ink);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-soft: var(--accent-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-danger-ink: var(--danger-ink);
   --color-mauve: var(--mauve);
+  --color-mauve-hover: var(--mauve-hover);
   --color-gold: var(--gold);
   --color-lime: var(--lime);
   --font-sans: var(--font-hind), 'Frutiger', 'Segoe UI', system-ui, sans-serif;
@@ -117,9 +158,11 @@ body {
 .maplibregl-ctrl-group {
   background: var(--surface) !important;
   border-radius: 999px !important;
+  box-shadow: none !important;
+  outline: 1px solid var(--line);
 }
 .maplibregl-ctrl-attrib {
-  background: color-mix(in oklab, var(--surface) 80%, transparent) !important;
+  background: var(--surface) !important;
   color: var(--muted) !important;
   font-size: 10px;
 }

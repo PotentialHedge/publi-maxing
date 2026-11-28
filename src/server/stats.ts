@@ -4,10 +4,12 @@
  */
 import { sql, type SQL } from 'drizzle-orm';
 import { db } from '@/db';
+import { estimateTickets } from '@/lib/fares';
 
-export const WINDOWS = ['day', 'week', 'month', 'all'] as const;
+export const WINDOWS = ['today', 'day', 'week', 'month', 'all'] as const;
 export type Window = (typeof WINDOWS)[number];
 export const WINDOW_LABEL: Record<Window, string> = {
+  today: 'Today',
   day: 'Last 24 hours',
   week: 'Last 7 days',
   month: 'Last 30 days',
@@ -20,6 +22,9 @@ export function parseWindow(v: unknown): Window {
 
 function since(w: Window): SQL {
   switch (w) {
+    case 'today':
+      // Since midnight in Zürich.
+      return sql`date_trunc('day', now() at time zone 'Europe/Zurich') at time zone 'Europe/Zurich'`;
     case 'day':
       return sql`now() - interval '1 day'`;
     case 'week':
@@ -252,7 +257,28 @@ export async function riderStats(riderId: string) {
            end_station_name as "to", vehicle_type as "vehicleType"
     from rides where rider_id = ${riderId} order by started_at desc limit 10`);
 
-  return { totals: tot, windows, heat, months, topStations, topRoutes, streak, recent };
+  // What the trips would have cost on ZVV (src/lib/fares.ts), and what PubliBike charged on top.
+  const fareRides = await rows<{
+    startedAt: string;
+    endedAt: string;
+    durationS: number;
+    distanceM: number | null;
+    roundTrip: boolean;
+    day: string;
+  }>(sql`
+    select started_at as "startedAt", ended_at as "endedAt", duration_s as "durationS", distance_m as "distanceM",
+           coalesce(start_station_id = end_station_id, start_station_name = end_station_name) as "roundTrip",
+           to_char(started_at at time zone 'Europe/Zurich', 'YYYY-MM-DD') as day
+    from rides where rider_id = ${riderId}`);
+  const tickets = estimateTickets(
+    fareRides.map((r) => ({ ...r, startedAt: new Date(r.startedAt), endedAt: new Date(r.endedAt) })),
+  );
+  const [fees] = await rows<{ rappen: number; rides: number; maxRappen: number }>(sql`
+    select coalesce(sum(fee_rappen), 0)::int as rappen, count(*) filter (where fee_rappen > 0)::int as rides,
+           coalesce(max(fee_rappen), 0)::int as "maxRappen"
+    from rides where rider_id = ${riderId}`);
+
+  return { totals: tot, windows, heat, months, topStations, topRoutes, streak, recent, tickets, fees };
 }
 
 export type RiderStats = Awaited<ReturnType<typeof riderStats>>;

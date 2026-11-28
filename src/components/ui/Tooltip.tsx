@@ -14,7 +14,7 @@ export function Tooltip({ content, children }: { content: ReactNode; children: R
       <T.Portal>
         <T.Content
           sideOffset={6}
-          className="z-50 rounded-lg bg-chrome px-2.5 py-1.5 text-sm text-white shadow-lg ring-1 ring-white/10"
+          className="z-50 rounded-lg bg-chrome px-2.5 py-1.5 text-sm text-white ring-1 ring-chrome-2"
         >
           {content}
           <T.Arrow className="fill-chrome" />

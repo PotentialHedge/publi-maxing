@@ -7,7 +7,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Board } from '@/components/Board';
 import { Button } from '@/components/ui/Button';
-import { Card, Eyebrow } from '@/components/ui/Card';
+import { Eyebrow } from '@/components/ui/Card';
 import { clock, km, stationShort, VEHICLE } from '@/lib/format';
 import type { PopularRoute, StationPoint } from '@/server/stats';
 
@@ -189,69 +189,82 @@ export function RouteDuel({
   ));
 
   return (
-    <div className="space-y-4">
-      <div className="grid gap-3 sm:grid-cols-[1fr_auto_1fr] sm:items-end">
-        <div>
-          <label htmlFor={ids.from} className="text-sm font-bold text-muted">
-            <span className="mr-1.5 inline-block size-2.5 rounded-full bg-accent" aria-hidden="true" />
-            Start
-          </label>
-          <select
-            id={ids.from}
-            value={from ?? ''}
-            onChange={(e) => setFrom(e.target.value || null)}
-            className="mt-1 w-full rounded-2xl bg-surface px-4 py-3 ring-1 ring-line"
-          >
-            <option value="">Tap the map or choose…</option>
-            {options}
-          </select>
-        </div>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          aria-label="Swap start and finish"
-          disabled={!from || !to}
-          onClick={() => (setFrom(to), setTo(from))}
-        >
-          ⇄
-        </Button>
-        <div>
-          <label htmlFor={ids.to} className="text-sm font-bold text-muted">
-            <span className="mr-1.5 inline-block size-2.5 rounded-full bg-lime" aria-hidden="true" />
-            Finish
-          </label>
-          <select
-            id={ids.to}
-            value={to ?? ''}
-            onChange={(e) => setTo(e.target.value || null)}
-            className="mt-1 w-full rounded-2xl bg-surface px-4 py-3 ring-1 ring-line"
-          >
-            <option value="">Then the finish…</option>
-            {options}
-          </select>
-        </div>
+    <>
+      {/* MapLibre sets position: relative on its container, so the absolute box wraps it. */}
+      <div className="absolute inset-0">
+        <div
+          ref={mapEl}
+          className="h-full w-full"
+          role="application"
+          aria-label="Map of PubliBike stations in Zürich. Use the Start and Finish menus to pick stations with the keyboard."
+        />
       </div>
 
-      <div
-        ref={mapEl}
-        className="h-[55vh] min-h-80 overflow-hidden rounded-card ring-1 ring-line"
-        role="application"
-        aria-label="Map of PubliBike stations in Zürich. Use the Start and Finish menus above to pick stations with the keyboard."
-      />
+      {/* The panel: bottom sheet on phones, a left sidebar card from md up. */}
+      <section
+        aria-label="Map controls and route boards"
+        className="absolute inset-x-3 bottom-3 z-10 max-h-[55%] overflow-y-auto rounded-card bg-surface p-4 ring-1 ring-line md:inset-x-auto md:top-4 md:bottom-auto md:left-4 md:max-h-[calc(100%-2rem)] md:w-[26rem]"
+      >
+        <h1 className="text-2xl font-bold">Map</h1>
+        <p className="mt-1 text-sm text-muted">Tap a start station, then a finish.</p>
 
-      {A && B ? (
-        <section aria-live="polite" className={loading ? 'opacity-60' : undefined}>
-          <h2 className="text-2xl font-bold">
-            {stationShort(A.name)} <span className="text-accent">→</span> {stationShort(B.name)}
-          </h2>
-          {board ? (
-            <p className="mt-1 text-muted">
-              {board.distanceM ? `${km(board.distanceM)} as the crow flies · ` : ''}
-              {board.rides} public rides{board.medianS ? ` · median ${clock(board.medianS)}` : ''}
-            </p>
-          ) : null}
-          <div className="mt-4 grid gap-4 md:grid-cols-2">
+        <div className="mt-4 grid grid-cols-[1fr_auto] items-end gap-x-2 gap-y-3">
+          <div>
+            <label htmlFor={ids.from} className="text-sm font-bold text-muted">
+              <span className="mr-1.5 inline-block size-2.5 rounded-full bg-accent" aria-hidden="true" />
+              Start
+            </label>
+            <select
+              id={ids.from}
+              value={from ?? ''}
+              onChange={(e) => setFrom(e.target.value || null)}
+              className="mt-1 w-full rounded-2xl bg-surface-2 px-3 py-2.5 ring-1 ring-line"
+            >
+              <option value="">Tap the map or choose…</option>
+              {options}
+            </select>
+          </div>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            aria-label="Swap start and finish"
+            disabled={!from || !to}
+            onClick={() => (setFrom(to), setTo(from))}
+            className="row-span-2 self-center"
+          >
+            ⇅
+          </Button>
+          <div>
+            <label htmlFor={ids.to} className="text-sm font-bold text-muted">
+              <span className="mr-1.5 inline-block size-2.5 rounded-full bg-lime" aria-hidden="true" />
+              Finish
+            </label>
+            <select
+              id={ids.to}
+              value={to ?? ''}
+              onChange={(e) => setTo(e.target.value || null)}
+              className="mt-1 w-full rounded-2xl bg-surface-2 px-3 py-2.5 ring-1 ring-line"
+            >
+              <option value="">Then the finish…</option>
+              {options}
+            </select>
+          </div>
+        </div>
+
+        {A && B ? (
+          <div aria-live="polite" className={`mt-5 space-y-4 ${loading ? 'opacity-60' : ''}`}>
+            <div>
+              <h2 className="text-xl leading-tight font-bold">
+                {stationShort(A.name)} <span className="text-accent">→</span> {stationShort(B.name)}
+              </h2>
+              {board ? (
+                <p className="mt-1 text-sm text-muted">
+                  {board.distanceM ? `${km(board.distanceM)} as the crow flies · ` : ''}
+                  {board.rides} public rides{board.medianS ? ` · median ${clock(board.medianS)}` : ''}
+                </p>
+              ) : null}
+            </div>
             <Board
               id="fastest"
               title="Fastest"
@@ -281,42 +294,39 @@ export function RouteDuel({
               }))}
             />
           </div>
-        </section>
-      ) : (
-        <Card>
-          <Eyebrow>Popular duels</Eyebrow>
-          {popular.length === 0 ? (
-            <p className="text-muted">No public rides yet.</p>
-          ) : (
-            <ul className="grid gap-x-6 sm:grid-cols-2">
-              {popular.map((r) => (
-                <li
-                  key={`${r.fromId}-${r.toId}`}
-                  className="border-t border-line first:border-0 sm:[&:nth-child(2)]:border-0"
-                >
-                  <Link
-                    href={`/routes?from=${r.fromId}&to=${r.toId}`}
-                    onClick={(e) => {
-                      e.preventDefault();
-                      setFrom(r.fromId);
-                      setTo(r.toId);
-                    }}
-                    className="flex items-center justify-between gap-3 py-2.5 hover:text-accent"
-                  >
-                    <span className="min-w-0 truncate font-semibold">
-                      {stationShort(r.fromName)} → {stationShort(r.toName)}
-                    </span>
-                    <span className="shrink-0 text-sm text-muted">
-                      {r.rides} rides{r.bestS ? ` · ${clock(r.bestS)}` : ''}
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
-      )}
-    </div>
+        ) : (
+          <div className="mt-5">
+            <Eyebrow>Popular duels</Eyebrow>
+            {popular.length === 0 ? (
+              <p className="text-muted">No public rides yet.</p>
+            ) : (
+              <ul className="divide-y divide-line">
+                {popular.map((r) => (
+                  <li key={`${r.fromId}-${r.toId}`}>
+                    <Link
+                      href={`/map?from=${r.fromId}&to=${r.toId}`}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        setFrom(r.fromId);
+                        setTo(r.toId);
+                      }}
+                      className="flex items-center justify-between gap-3 py-2.5 hover:text-accent"
+                    >
+                      <span className="min-w-0 truncate font-semibold">
+                        {stationShort(r.fromName)} → {stationShort(r.toName)}
+                      </span>
+                      <span className="shrink-0 text-sm text-muted">
+                        {r.rides} rides{r.bestS ? ` · ${clock(r.bestS)}` : ''}
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+      </section>
+    </>
   );
 }
 
@@ -334,7 +344,7 @@ function fitRoute(
       [Math.min(a.lon, b.lon), Math.min(a.lat, b.lat)],
       [Math.max(a.lon, b.lon), Math.max(a.lat, b.lat)],
     ],
-    { padding: 80, maxZoom: 15, duration },
+    { padding: window.innerWidth >= 768 ? { top: 80, bottom: 80, right: 80, left: 480 } : { top: 60, left: 40, right: 40, bottom: window.innerHeight * 0.55 + 20 }, maxZoom: 15, duration },
   );
 }
 

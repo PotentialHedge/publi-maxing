@@ -16,7 +16,7 @@ async function post(url: string, body: unknown) {
 }
 
 const field =
-  'w-full rounded-2xl bg-surface px-4 py-3 text-lg ring-1 ring-line placeholder:text-muted/60 focus:ring-2 focus:ring-accent focus:outline-none';
+  'w-full rounded-2xl bg-surface px-4 py-3 text-lg ring-1 ring-line placeholder:text-muted focus:ring-2 focus:ring-accent focus:outline-none';
 
 export function LoginForm() {
   const router = useRouter();
@@ -127,7 +127,7 @@ export function LoginForm() {
         </div>
       )}
       {err ? (
-        <p id={ids.err} role="alert" className="rounded-xl bg-[#c4203a]/15 px-4 py-2 text-[#ff8a9c]">
+        <p id={ids.err} role="alert" className="rounded-xl bg-danger-soft px-4 py-2 text-danger-ink">
           {err}
         </p>
       ) : null}

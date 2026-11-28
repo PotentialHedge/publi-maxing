@@ -1,6 +1,6 @@
 /**
  * The twin's mark: PubliBike stacks "PubliBike / velospot" next to a white tile with a
- * bike. We stack "publi / maxing" next to a magenta tile with rank chevrons.
+ * bike. We stack "publi / maxxing" next to a magenta tile with rank chevrons.
  */
 export function Logo({ className }: { className?: string }) {
   return (
@@ -18,7 +18,7 @@ export function Logo({ className }: { className?: string }) {
       </svg>
       <span className="flex flex-col text-[15px] leading-[0.95] font-bold text-white">
         <span>publi</span>
-        <span className="text-accent">maxing</span>
+        <span className="text-accent">maxxing</span>
       </span>
     </span>
   );

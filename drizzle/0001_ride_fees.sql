@@ -1,0 +1,1 @@
+ALTER TABLE "rides" ADD COLUMN "fee_rappen" integer DEFAULT 0 NOT NULL;

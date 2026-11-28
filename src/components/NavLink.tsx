@@ -15,10 +15,10 @@ export function NavLink({ href, children, cta }: { href: string; children: React
       className={cn(
         'rounded-full px-3 py-1.5 transition',
         cta
-          ? 'bg-accent text-accent-ink hover:brightness-110'
+          ? 'bg-accent text-accent-ink hover:bg-accent-hover'
           : active
-            ? 'bg-white/12 text-white'
-            : 'text-white/70 hover:text-white',
+            ? 'bg-chrome-2 text-white'
+            : 'text-chrome-ink hover:text-white',
       )}
     >
       {children}

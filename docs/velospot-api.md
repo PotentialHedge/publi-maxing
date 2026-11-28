@@ -1,4 +1,4 @@
-# The velospot API (what publimaxing uses)
+# The velospot API (what publimaxxing uses)
 
 PubliBike's web app (`web.publibike.ch`, Flutter) talks to an undocumented API. Nothing
 here is official; it can change at any time. Last checked 2026-11-28 with a real login.

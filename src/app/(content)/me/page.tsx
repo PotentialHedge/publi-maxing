@@ -22,7 +22,7 @@ export default async function MePage({ searchParams }: { searchParams: Promise<{
   return (
     <div className="space-y-8">
       {sp.import === 'failed' ? (
-        <p role="alert" className="rounded-card bg-[#c4203a]/15 px-5 py-3">
+        <p role="alert" className="rounded-card bg-danger-soft px-5 py-3 text-danger-ink">
           The import from PubliBike failed. Log out and in again to retry.
         </p>
       ) : null}

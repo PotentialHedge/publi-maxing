@@ -8,7 +8,7 @@ type Props = ButtonHTMLAttributes<HTMLButtonElement> & {
   asChild?: boolean;
 };
 
-/** The pill button: PubliBike's shape and drop shadow, in the twin's colours. */
+/** The pill button: PubliBike's shape, flat, in the twin's colours. */
 export function Button({ variant = 'primary', size = 'md', asChild, className, ...props }: Props) {
   const Comp = asChild ? Slot : 'button';
   return (
@@ -20,10 +20,10 @@ export function Button({ variant = 'primary', size = 'md', asChild, className, .
         size === 'md' && 'min-h-11 px-5 text-base',
         size === 'sm' && 'min-h-9 px-4 text-sm',
         variant === 'primary' &&
-          'bg-accent text-accent-ink shadow-[0_4px_14px_-4px_var(--accent)] hover:brightness-110',
-        variant === 'secondary' && 'bg-mauve text-white shadow-[0_3px_8px_-3px_rgb(0_0_0/0.5)] hover:brightness-110',
+          'bg-accent text-accent-ink hover:bg-accent-hover',
+        variant === 'secondary' && 'bg-mauve text-white hover:bg-mauve-hover',
         variant === 'ghost' && 'text-ink hover:bg-surface-2',
-        variant === 'danger' && 'bg-[#c4203a] text-white hover:brightness-110',
+        variant === 'danger' && 'bg-danger text-white hover:bg-danger-ink',
         className,
       )}
       {...props}

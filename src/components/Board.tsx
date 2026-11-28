@@ -56,7 +56,7 @@ export function Board({
             </tr>
           ) : (
             entries.map((e) => (
-              <tr key={e.key} className={cn(e.isYou && 'bg-accent/12')}>
+              <tr key={e.key} className={cn(e.isYou && 'bg-accent-soft')}>
                 <td className="border-t border-line px-5 py-2.5">
                   <span
                     className={cn(

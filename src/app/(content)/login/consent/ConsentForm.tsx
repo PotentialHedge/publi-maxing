@@ -82,8 +82,8 @@ export function ConsentForm({ suggestion }: { suggestion: string }) {
           className="mt-1 size-5 shrink-0"
         />
         <span>
-          I want publimaxing to import my PubliBike ride history as described above. I can export or delete everything
-          at any time from my stats page. I understand publimaxing is not affiliated with PubliBike. (
+          I want publimaxxing to import my PubliBike ride history as described above. I can export or delete everything
+          at any time from my stats page. I understand publimaxxing is not affiliated with PubliBike. (
           <a href="/privacy" target="_blank" className="underline">
             Privacy
           </a>
@@ -92,7 +92,7 @@ export function ConsentForm({ suggestion }: { suggestion: string }) {
       </label>
 
       {err ? (
-        <p role="alert" className="rounded-xl bg-[#c4203a]/15 px-4 py-2">
+        <p role="alert" className="rounded-xl bg-danger-soft px-4 py-2 text-danger-ink">
           {err}
         </p>
       ) : null}

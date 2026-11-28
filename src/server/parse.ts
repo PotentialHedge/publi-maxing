@@ -25,6 +25,8 @@ export type ParsedRide = {
   vehicleType: number | null;
   distanceM: number | null;
   implausible: boolean;
+  /** creditUsed in Rappen: what PubliBike charged on top of the subscription. */
+  feeRappen: number;
   raw: Record<string, unknown>;
 };
 
@@ -54,6 +56,7 @@ export function parseRide(r: VelospotRide, st: StationIndex): ParsedRide | null 
     vehicleType: r.vehicleType ?? null,
     distanceM,
     implausible,
+    feeRappen: Math.max(0, Math.round((r.creditUsed ?? 0) * 100)),
     // Keep what we parse from; drop vehicle and invoice identifiers.
     raw: {
       startDate: r.startDate,
@@ -63,6 +66,8 @@ export function parseRide(r: VelospotRide, st: StationIndex): ParsedRide | null 
       endStation: r.endStation,
       endStationId: r.endStationId,
       vehicleType: r.vehicleType,
+      usedDurationIncluded: r.usedDurationIncluded,
+      creditUsed: r.creditUsed,
     },
   };
 }

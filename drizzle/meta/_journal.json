@@ -8,6 +8,13 @@
       "when": 1795870656745,
       "tag": "0000_init",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1795872505440,
+      "tag": "0001_ride_fees",
+      "breakpoints": true
     }
   ]
 }
