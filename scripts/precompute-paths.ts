@@ -8,11 +8,11 @@
  *   docker compose -f docker-compose.dev.yml --profile routing up -d osrm
  *   OSRM_URL=http://127.0.0.1:55500 npm run paths:precompute -- [concurrency=8]
  *
- * On prod (ben-docker-1; first run 2026-11-28: 86,142 pairs in 6 min, 29 MB): the OSRM
- * data lives in ~/osrm (built by ~/osrm/prepare.sh, capped at 4 CPUs). The router only
- * runs for the job, capped so it doesn't crowd the host's other services:
+ * In production, build the same OSRM data on the server (all 86k Zürich pairs take about
+ * 6 minutes, 29 MB) and run the router only for the job, capped so it doesn't crowd the
+ * host's other services:
  *   docker run -d --name pm-osrm --cpus=4 --memory=4g --network publimaxing_default \
- *     -v ~/osrm:/data:ro ghcr.io/project-osrm/osrm-backend:v6.0.0 osrm-routed --algorithm mld /data/switzerland.osrm
+ *     -v "$OSRM_DATA:/data:ro" ghcr.io/project-osrm/osrm-backend:v6.0.0 osrm-routed --algorithm mld /data/switzerland.osrm
  *   docker run --rm --cpus=2 --env-file .env.production -e OSRM_URL=http://pm-osrm:5000 \
  *     --network publimaxing_default publimaxing-tools npm run paths:precompute -- 4
  *   docker rm -f pm-osrm
