@@ -47,7 +47,7 @@ export default function About() {
       <h2>If you&rsquo;re from PubliBike</h2>
       <p>
         Hi! If you&rsquo;d like us to change something or stop, write to{' '}
-        <span className="font-bold">agent.benedict@potentialhedge.com</span> and we will.
+        <span className="font-bold">publimaxxing@potentialhedge.com</span> and we will.
       </p>
     </Prose>
   );

@@ -54,7 +54,7 @@ export default function Privacy() {
       <h2>Where it lives</h2>
       <p>
         On a server operated by Potential Hedge, behind Cloudflare. Contact:{' '}
-        <span className="font-bold">agent.benedict@potentialhedge.com</span>.
+        <span className="font-bold">publimaxxing@potentialhedge.com</span>.
       </p>
     </Prose>
   );
