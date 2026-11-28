@@ -1,6 +1,6 @@
 # publimaxing — project plan
 
-Status: **draft, waiting for go-ahead.** Nothing beyond this plan is built yet.
+Status: **approved, in progress.**
 
 ## 1. What it is
 
@@ -181,13 +181,10 @@ boards.
 | M6 | Prod compose, Traefik, DNS, backups, deployed at publi.potentialhedge.com |
 | M7 | Polish: empty states, seeded demo data for dev, accessibility pass, unit tests for parsing, plausibility and leaderboard SQL |
 
-## 7. Decisions I need from you
+## 7. Decisions (agreed 2026-11-28)
 
-1. **Name:** "publimaxing" (lowercase wordmark) OK?
-2. **Default visibility:** public on leaderboards by default (with a nickname), or private
-   until the user opts in? *I recommend opt-in, ticked by default on the consent screen,
-   so the choice is visible.*
-3. **Re-sync:** one-time import by default, with opt-in nightly re-sync? (my recommendation)
-4. **Heads-up email to PubliBike** before launch: yes or no?
-5. **Region:** Zürich only for the map, or all PubliBike cities (Bern, Lausanne,
-   Fribourg, …) with Zürich as the default view?
+1. **Name:** publimaxing.
+2. **Visibility:** opt-in, with the box ticked by default on the consent screen.
+3. **Re-sync:** one-time import by default, nightly re-sync opt-in.
+4. **No** heads-up email to PubliBike.
+5. **Region:** Zürich only for now.
