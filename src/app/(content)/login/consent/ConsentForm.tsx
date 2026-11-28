@@ -85,6 +85,9 @@ export function ConsentForm({ suggestion }: { suggestion: string }) {
           value={nickname}
           onChange={(e) => setNickname(e.target.value)}
           aria-describedby={`${id}-nick-hint`}
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
           autoComplete="nickname"
           className="w-full rounded-2xl bg-surface px-4 py-3 text-lg ring-1 ring-line focus:ring-2 focus:ring-accent focus:outline-none"
         />

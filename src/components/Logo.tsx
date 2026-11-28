@@ -2,7 +2,7 @@
  * The twin's mark: PubliBike stacks "PubliBike / velospot" next to a white tile with a
  * bike. We stack "publi / maxxing" next to a magenta tile with rank chevrons.
  */
-export function Logo({ className }: { className?: string }) {
+export function Logo({ className, wordmarkClassName }: { className?: string; wordmarkClassName?: string }) {
   return (
     <span className={`inline-flex items-center gap-2 ${className ?? ''}`}>
       <svg viewBox="0 0 32 32" className="size-8" aria-hidden="true">
@@ -16,7 +16,7 @@ export function Logo({ className }: { className?: string }) {
           strokeLinejoin="round"
         />
       </svg>
-      <span className="flex flex-col text-[15px] leading-[0.95] font-bold text-white">
+      <span className={`flex flex-col text-[15px] leading-[0.95] font-bold text-white ${wordmarkClassName ?? ''}`}>
         <span>publi</span>
         <span className="text-accent">maxxing</span>
       </span>

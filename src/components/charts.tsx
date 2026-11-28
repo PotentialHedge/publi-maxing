@@ -79,7 +79,9 @@ export function MonthBars({ months }: { months: { month: string; rides: number; 
           );
         })}
       </div>
-      <figcaption className="mt-2 text-sm text-muted">Time riding per month. Hover a bar for the numbers.</figcaption>
+      <figcaption className="mt-2 text-sm text-muted">
+        Time riding per month. Hover or tap a bar for the numbers.
+      </figcaption>
     </figure>
   );
 }

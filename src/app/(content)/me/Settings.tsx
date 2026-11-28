@@ -82,6 +82,9 @@ export function Settings(props: { nickname: string; isPublic: boolean; showOnRou
             value={nickname}
             onChange={(e) => setNickname(e.target.value)}
             aria-describedby="nick-hint"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
             className="mt-1 w-full rounded-2xl bg-surface-2 px-4 py-2.5 ring-1 ring-line focus:ring-2 focus:ring-accent focus:outline-none"
           />
         </div>

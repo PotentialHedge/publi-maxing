@@ -58,7 +58,7 @@ export function RiderProfile({
 
       <TramCompare s={s} privateDetails={privateDetails} />
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Card>
           <Eyebrow>Every month</Eyebrow>
           <MonthBars months={s.months} />
@@ -72,7 +72,7 @@ export function RiderProfile({
         ) : null}
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-[3fr_2fr]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         {privateDetails ? (
           <Card>
             <Eyebrow>Top routes & records (only you see this)</Eyebrow>

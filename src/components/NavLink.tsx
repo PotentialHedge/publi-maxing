@@ -13,7 +13,7 @@ export function NavLink({ href, children, cta }: { href: string; children: React
       href={href}
       aria-current={active ? 'page' : undefined}
       className={cn(
-        'rounded-full px-3 py-1.5 transition',
+        'rounded-full px-2.5 py-1.5 whitespace-nowrap transition sm:px-3',
         cta
           ? 'bg-accent text-accent-ink hover:bg-accent-hover'
           : active
