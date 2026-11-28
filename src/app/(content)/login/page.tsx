@@ -5,8 +5,9 @@ import { LoginForm } from './LoginForm';
 
 export const metadata: Metadata = { title: 'Log in' };
 
-export default async function LoginPage() {
-  if (await currentRider()) redirect('/me');
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ again?: string }> }) {
+  // `?again=1`: a logged-in rider logging in again to fetch new rides.
+  if (!(await searchParams).again && (await currentRider())) redirect('/me');
   return (
     <div className="mx-auto max-w-md pt-6">
       <div className="mx-auto mb-5 grid size-14 place-items-center rounded-full bg-mauve text-white">
@@ -27,8 +28,9 @@ export default async function LoginPage() {
       </div>
       <h1 className="text-center text-4xl font-bold">Log in to max</h1>
       <p className="mt-3 text-center text-muted">
-        Use the phone number of your PubliBike account. PubliBike texts you a code; we use it once to read your ride
-        history. Nothing is imported until you agree on the next screen.
+        Use the phone number of your PubliBike account. Your browser logs in to PubliBike directly: the number and the
+        SMS code never reach our server. We read your ride history once, then log that session out. Nothing is imported
+        until you agree on the next screen.
       </p>
       <p role="note" className="mt-4 rounded-card bg-surface-2 px-4 py-3 text-center text-sm">
         <strong>This is not the PubliBike website.</strong> publimaxxing is an independent fan project, not affiliated

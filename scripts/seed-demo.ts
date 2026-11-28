@@ -6,7 +6,6 @@
 import 'dotenv/config';
 import { eq, like } from 'drizzle-orm';
 import { db, pool, schema } from '@/db';
-import { phoneHash } from '@/server/crypto';
 import { storeRides } from '@/server/importer';
 import { createRider } from '@/server/riders';
 import { stationIndex } from '@/server/stations';
@@ -44,10 +43,8 @@ async function main() {
     const nickname = `${randomNickname()}`;
     const id = await createRider({
       pbUserId: `demo:${i}`,
-      phoneHash: phoneHash(`demo:${i}`),
       nickname,
       isPublic: Math.random() > 0.15,
-      resync: false,
     });
     const rides: VelospotRide[] = [];
     const count = Math.floor(Math.random() ** 2 * 300) + 5;

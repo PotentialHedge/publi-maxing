@@ -19,8 +19,6 @@ export const riders = pgTable(
     id: text('id').primaryKey(),
     /** velospot `getUserDetails.id`: the only thing we keep from their profile. */
     pbUserId: text('pb_user_id').notNull().unique(),
-    /** HMAC of the E.164 phone number (APP_SECRET), to recognise a returning rider. */
-    phoneHash: text('phone_hash').notNull(),
     nickname: text('nickname').notNull(),
     /** Shown on leaderboards and at /u/<nickname>. Opt-in on the consent screen. */
     isPublic: boolean('is_public').notNull().default(false),
@@ -56,22 +54,12 @@ export const consents = pgTable(
       .references(() => riders.id, { onDelete: 'cascade' }),
     version: integer('version').notNull(),
     isPublic: boolean('is_public').notNull(),
-    resync: boolean('resync').notNull(),
+    /** Nightly re-sync, from consent version 1 only. Gone since we stopped storing tokens. */
+    resync: boolean('resync').notNull().default(false),
     grantedAt: timestamp('granted_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index('consents_rider').on(t.riderId)],
 );
-
-/** Only for riders who opted into nightly re-sync. AES-256-GCM under APP_SECRET. */
-export const pbTokens = pgTable('pb_tokens', {
-  riderId: text('rider_id')
-    .primaryKey()
-    .references(() => riders.id, { onDelete: 'cascade' }),
-  tokenEnc: text('token_enc').notNull(),
-  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
-  /** Set when velospot rejects the token; the rider has to log in again. */
-  invalidAt: timestamp('invalid_at', { withTimezone: true }),
-});
 
 /** From GBFS station_information. Zürich is region 36. */
 export const stations = pgTable(

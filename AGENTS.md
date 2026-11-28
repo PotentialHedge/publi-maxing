@@ -1,9 +1,13 @@
 # Notes for agents
 
 - Read PLAN.md first: the privacy and terms-of-use rules there are product requirements.
-- **Read-only against PubliBike.** `src/server/velospot.ts` is the only module that talks
-  to velospot. Never add calls that rent, unlock, pay, or change an account. Keep only
-  the user id from `getUserDetails`.
+- **Read-only against PubliBike.** Only two modules talk to velospot: `src/lib/velospot-browser.ts`
+  (the login, in the rider's browser) and `src/server/velospot.ts` (user id and ride history).
+  Never add calls that rent, unlock, pay, or change an account. Keep only the user id from
+  `getUserDetails`.
+- **Never store a PubliBike token** on the server (DB, cookie, logs). The phone number and SMS
+  code never reach the server. A token the browser hands over is used for one import and
+  logged out.
 - **Privacy:** public views only show riders with `is_public`, and route boards also need
   `show_on_routes`. Never show the time of day of a ride, the weekday/hour heatmap, top stations, or
   a rider's top routes to anyone but the rider.

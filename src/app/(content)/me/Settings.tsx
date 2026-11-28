@@ -19,42 +19,13 @@ async function post(url: string, body?: unknown) {
   return data;
 }
 
-export function MeActions({ resync }: { resync: boolean }) {
+export function MeActions() {
   const router = useRouter();
-  const [msg, setMsg] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
   return (
     <div className="flex flex-wrap items-center gap-2">
-      {msg ? (
-        <span role="status" className="text-sm text-muted">
-          {msg}
-        </span>
-      ) : null}
-      <Button
-        variant="secondary"
-        size="sm"
-        disabled={busy}
-        onClick={async () => {
-          if (!resync) {
-            router.push('/login?again=1');
-            return;
-          }
-          setBusy(true);
-          try {
-            const r = await post('/api/me/sync');
-            if (r.next) {
-              router.push(r.next);
-              return;
-            }
-            setMsg(r.added ? `${r.added} new rides` : 'Up to date');
-            router.refresh();
-          } catch (e) {
-            setMsg((e as Error).message);
-          }
-          setBusy(false);
-        }}
-      >
-        {busy ? 'Syncing…' : 'Fetch new rides'}
+      {/* We keep no PubliBike login, so new rides need a fresh one. */}
+      <Button variant="secondary" size="sm" onClick={() => router.push('/login?again=1')}>
+        Fetch new rides
       </Button>
       <Button
         variant="ghost"
@@ -71,7 +42,7 @@ export function MeActions({ resync }: { resync: boolean }) {
   );
 }
 
-export function Settings(props: { nickname: string; isPublic: boolean; showOnRoutes: boolean; resync: boolean }) {
+export function Settings(props: { nickname: string; isPublic: boolean; showOnRoutes: boolean }) {
   const router = useRouter();
   const [nickname, setNickname] = useState(props.nickname);
   const [err, setErr] = useState<string | null>(null);
@@ -132,19 +103,6 @@ export function Settings(props: { nickname: string; isPublic: boolean; showOnRou
           disabled={!props.isPublic}
           onCheckedChange={(v) => save({ showOnRoutes: v })}
         />
-        <SwitchField
-          label="Nightly re-sync"
-          hint={
-            props.resync
-              ? 'On: we keep your PubliBike login, encrypted. Switching off deletes it and logs it out at PubliBike.'
-              : 'Off: we keep no PubliBike login. To turn it on, log out and log in again.'
-          }
-          checked={props.resync}
-          disabled={!props.resync}
-          onCheckedChange={(v) => {
-            if (!v) save({ resync: false });
-          }}
-        />
       </div>
       {err ? (
         <p role="alert" className="mt-2 text-danger-ink">
@@ -170,7 +128,7 @@ export function Settings(props: { nickname: string; isPublic: boolean; showOnRou
           </DialogTrigger>
           <DialogContent
             title="Delete your account?"
-            description="This deletes your nickname, every imported ride, and any stored PubliBike login. It can't be undone. Your PubliBike account itself is not touched."
+            description="This deletes your nickname and every imported ride. It can't be undone. Your PubliBike account itself is not touched."
           >
             <div className="flex justify-end gap-2">
               <DialogClose asChild>

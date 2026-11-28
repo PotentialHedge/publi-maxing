@@ -1,5 +1,7 @@
 /**
- * The few read-only velospot calls publimaxxing makes (docs/velospot-api.md).
+ * The few read-only velospot calls our server makes (docs/velospot-api.md), with a token
+ * the rider's browser hands us for one import. The token is never stored: callers log it
+ * out when done. The login itself runs in the browser (`src/lib/velospot-browser.ts`).
  * Nothing here may rent, unlock, pay or change an account.
  */
 import { z } from 'zod';
@@ -26,20 +28,6 @@ async function call(path: string, init: RequestInit & { token?: string } = {}): 
   const text = await res.text();
   if (!res.ok) throw new VelospotError(`velospot ${path}: ${res.status} ${text.slice(0, 200)}`, res.status);
   return text ? JSON.parse(text) : null;
-}
-
-export async function startLogin(phoneNumber: string): Promise<string> {
-  const r = z
-    .object({ loginToken: z.string().min(1) })
-    .parse(await call('/loginProcess', { method: 'POST', body: JSON.stringify({ phoneNumber }) }));
-  return r.loginToken;
-}
-
-export async function verifyOtp(loginToken: string, otpCode: number): Promise<string> {
-  const r = z
-    .object({ authenticationToken: z.string().min(1) })
-    .parse(await call('/verifyOtpCode', { method: 'POST', body: JSON.stringify({ otpCode, loginToken }) }));
-  return r.authenticationToken;
 }
 
 /** Only the id: the rest of the profile is never read into our process's data. */

@@ -1,16 +1,23 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useId, useState } from 'react';
+import Link from 'next/link';
+import { useId, useState, useSyncExternalStore } from 'react';
 import { Button } from '@/components/ui/Button';
 import { SwitchField } from '@/components/ui/Switch';
 import { NICKNAME_HINT } from '@/lib/nickname';
+import { dropHeldToken, forgetHeldToken, heldToken } from '@/lib/velospot-browser';
+
+const noSubscribe = () => () => {};
 
 export function ConsentForm({ suggestion }: { suggestion: string }) {
   const router = useRouter();
   const [nickname, setNickname] = useState(suggestion);
   const [isPublic, setPublic] = useState(true);
-  const [resync, setResync] = useState(false);
+  // The PubliBike token lives in this tab (sessionStorage), never on our server.
+  const held = useSyncExternalStore(noSubscribe, heldToken, () => undefined);
+  const [expired, setExpired] = useState(false);
+  const token = expired ? null : held;
   const [agree, setAgree] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -23,9 +30,12 @@ export function ConsentForm({ suggestion }: { suggestion: string }) {
     const res = await fetch('/api/consent', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ agree, nickname, isPublic, resync }),
+      body: JSON.stringify({ token, agree, nickname, isPublic }),
     });
     const data = await res.json().catch(() => ({}));
+    // Created (or expired): the server has logged the token out, so let it go here too.
+    if (res.ok || res.status === 410) forgetHeldToken();
+    if (res.status === 410) setExpired(true);
     if (!res.ok) {
       setErr(data.error ?? 'Something went wrong.');
       setBusy(false);
@@ -37,9 +47,24 @@ export function ConsentForm({ suggestion }: { suggestion: string }) {
 
   async function onCancel() {
     setBusy(true);
-    await fetch('/api/auth/cancel', { method: 'POST' }).catch(() => {});
+    await dropHeldToken();
     router.push('/');
     router.refresh();
+  }
+
+  if (token === undefined) return null;
+  if (token === null) {
+    return (
+      <div className="mt-6 rounded-card bg-surface-2 p-5 text-center">
+        <p className="font-bold">No PubliBike login in this tab</p>
+        <p className="mt-1 text-muted">
+          It expired, or you logged in in another tab.{' '}
+          <Link href="/login" className="font-bold text-accent underline">
+            Start again
+          </Link>
+        </p>
+      </div>
+    );
   }
 
   return (
@@ -71,12 +96,6 @@ export function ConsentForm({ suggestion }: { suggestion: string }) {
           hint="Your nickname and totals appear on public boards. You can switch this off at any time."
           checked={isPublic}
           onCheckedChange={setPublic}
-        />
-        <SwitchField
-          label="Keep syncing every night"
-          hint="We keep your PubliBike login (encrypted) and fetch new rides nightly. Off: we import once and log out of PubliBike right away; log in again to update."
-          checked={resync}
-          onCheckedChange={setResync}
         />
       </div>
 

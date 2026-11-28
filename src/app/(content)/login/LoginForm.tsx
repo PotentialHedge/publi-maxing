@@ -3,6 +3,8 @@
 import { useRouter } from 'next/navigation';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Button } from '@/components/ui/Button';
+import { normalizePhone } from '@/lib/phone';
+import { dropHeldToken, holdToken, logout, startLogin, VelospotError, verifyOtp } from '@/lib/velospot-browser';
 
 async function post(url: string, body: unknown) {
   const res = await fetch(url, {
@@ -15,6 +17,14 @@ async function post(url: string, body: unknown) {
   return data;
 }
 
+function loginError(e: unknown): never {
+  const status = e instanceof VelospotError ? e.status : 0;
+  if (status === 404 || status === 422)
+    throw new Error('PubliBike does not know this number. You need a PubliBike account first.');
+  if (status === 429) throw new Error('Too many codes requested. Wait a few minutes and try again.');
+  throw new Error('PubliBike did not answer. Try again in a moment.');
+}
+
 const field =
   'w-full rounded-2xl bg-surface px-4 py-3 text-lg ring-1 ring-line placeholder:text-muted focus:ring-2 focus:ring-accent focus:outline-none';
 
@@ -23,6 +33,7 @@ export function LoginForm() {
   const [step, setStep] = useState<'phone' | 'code'>('phone');
   const [phone, setPhone] = useState('');
   const [sentTo, setSentTo] = useState('');
+  const [loginToken, setLoginToken] = useState('');
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -52,11 +63,25 @@ export function LoginForm() {
     setBusy(true);
     try {
       if (step === 'phone') {
-        const r = await post('/api/auth/start', { phone });
-        setSentTo(r.phone);
+        const e164 = normalizePhone(phone);
+        if (!e164) throw new Error('That does not look like a phone number. Swiss numbers work as 078 123 45 67.');
+        // A login left on the consent screen in this tab: log it out at PubliBike first.
+        await dropHeldToken();
+        setLoginToken(await startLogin(e164).catch(loginError));
+        setSentTo(e164);
         setStep('code');
       } else {
-        const r = await post('/api/auth/verify', { code });
+        // Straight from this browser to PubliBike: our server never sees the number or the code.
+        const token = await verifyOtp(loginToken, Number(code)).catch(() => {
+          throw new Error('That code did not work. Check the SMS and try again.');
+        });
+        const r = await post('/api/auth/verify', { token }).catch(async (e) => {
+          await logout(token);
+          throw e;
+        });
+        // A returning rider is done: the server imported and logged the token out. A new
+        // rider keeps it in this tab until they agree (or cancel) on the consent screen.
+        if (!r.done) holdToken(token);
         router.push(r.next);
         router.refresh();
         return;

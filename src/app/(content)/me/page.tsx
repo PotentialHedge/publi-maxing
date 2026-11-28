@@ -2,7 +2,6 @@ import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { RiderProfile } from '@/components/RiderProfile';
 import { ShareStats } from '@/components/ShareStats';
-import { hasResyncToken } from '@/server/riders';
 import { currentRider } from '@/server/session';
 import { riderStats } from '@/server/stats';
 import { MeActions, Settings } from './Settings';
@@ -14,7 +13,7 @@ export default async function MePage({ searchParams }: { searchParams: Promise<{
   const rider = await currentRider();
   if (!rider) redirect('/login');
   const sp = await searchParams;
-  const [s, resync] = await Promise.all([riderStats(rider.id), hasResyncToken(rider.id)]);
+  const s = await riderStats(rider.id);
   const last = rider.lastImportAt
     ? new Intl.DateTimeFormat('en-CH', { timeZone: 'Europe/Zurich', dateStyle: 'medium', timeStyle: 'short' }).format(
         rider.lastImportAt,
@@ -24,7 +23,7 @@ export default async function MePage({ searchParams }: { searchParams: Promise<{
     <div className="space-y-8">
       {sp.import === 'failed' ? (
         <p role="alert" className="rounded-card bg-danger-soft px-5 py-3 text-danger-ink">
-          The import from PubliBike failed. Log out and in again to retry.
+          The import from PubliBike failed. Use “Fetch new rides” to log in again and retry.
         </p>
       ) : null}
       <div className="flex flex-wrap items-end justify-between gap-4">
@@ -37,11 +36,11 @@ export default async function MePage({ searchParams }: { searchParams: Promise<{
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <ShareStats nickname={rider.nickname} own isPublic={rider.isPublic} />
-          <MeActions resync={resync} />
+          <MeActions />
         </div>
       </div>
       <RiderProfile s={s} privateDetails />
-      <Settings nickname={rider.nickname} isPublic={rider.isPublic} showOnRoutes={rider.showOnRoutes} resync={resync} />
+      <Settings nickname={rider.nickname} isPublic={rider.isPublic} showOnRoutes={rider.showOnRoutes} />
     </div>
   );
 }

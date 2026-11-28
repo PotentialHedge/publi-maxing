@@ -6,7 +6,6 @@
 import 'dotenv/config';
 import { readFileSync } from 'node:fs';
 import { pool } from '@/db';
-import { phoneHash } from '@/server/crypto';
 import { storeRides } from '@/server/importer';
 import { createRider, riderByPbId } from '@/server/riders';
 import { stationIndex } from '@/server/stations';
@@ -23,10 +22,8 @@ async function main() {
     existing?.id ??
     (await createRider({
       pbUserId,
-      phoneHash: phoneHash(pbUserId),
       nickname,
       isPublic: process.argv.includes('--public'),
-      resync: false,
     }));
   const added = await storeRides(id, rides, await stationIndex());
   console.log(`${nickname}: ${added} new of ${rides.length}`);

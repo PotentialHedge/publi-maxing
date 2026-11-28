@@ -1,27 +1,11 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { randomNickname } from '@/lib/nickname';
-import { getPending } from '@/server/session';
 import { ConsentForm } from './ConsentForm';
 
 export const metadata: Metadata = { title: 'Before we import' };
 export const dynamic = 'force-dynamic';
 
-export default async function ConsentPage() {
-  const pending = await getPending();
-  if (!pending || pending.step !== 'consent') {
-    return (
-      <div className="mx-auto max-w-md pt-10 text-center">
-        <h1 className="text-3xl font-bold">That login expired</h1>
-        <p className="mt-3 text-muted">
-          For your safety the login only lasts 15 minutes.{' '}
-          <Link href="/login" className="font-bold text-accent underline">
-            Start again
-          </Link>
-        </p>
-      </div>
-    );
-  }
+export default function ConsentPage() {
   return (
     <div className="mx-auto max-w-xl">
       <h1 className="text-3xl font-bold sm:text-4xl">Before we import anything</h1>
@@ -35,8 +19,12 @@ export default async function ConsentPage() {
             Not your name, email, payment details or subscription.
           </li>
           <li>
-            Your PubliBike account id, so we recognise you next time. Your phone number is only stored as a one-way
-            hash.
+            Your PubliBike account id, so we recognise you next time. Your phone number and the SMS code went straight
+            from your browser to PubliBike; we never saw them.
+          </li>
+          <li>
+            Your PubliBike login is used once for this import and logged out right after. We never store it. To fetch
+            new rides later, just log in again.
           </li>
         </ul>
         <h2 className="text-lg font-bold">What we never do</h2>

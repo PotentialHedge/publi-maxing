@@ -1,38 +1,35 @@
 import { z } from 'zod';
 import { clientIp, error, json, rateLimited, sameOrigin } from '@/server/http';
-import { importAndSettle, latestConsent, riderByPbId } from '@/server/riders';
-import { clearPending, createSession, getPending, setPending } from '@/server/session';
-import { userId, verifyOtp } from '@/server/velospot';
+import { importAndLogout, riderByPbId } from '@/server/riders';
+import { createSession } from '@/server/session';
+import { userId } from '@/server/velospot';
 
 export const maxDuration = 120;
 
+const TokenBody = z.object({ token: z.string().min(8).max(200) });
+
+/**
+ * The browser has logged in to PubliBike and hands us its token. A returning rider gets
+ * their new rides imported and is logged in; the token is logged out at PubliBike right
+ * after. A new rider goes to the consent screen first, and the browser keeps the token.
+ */
 export async function POST(req: Request) {
   if (!sameOrigin(req)) return error('Bad origin', 403);
   if (rateLimited(`otp:${clientIp(req)}`, 10, 15 * 60_000)) return error('Too many attempts. Wait a few minutes.', 429);
-  const body = z.object({ code: z.string().regex(/^\d{4,8}$/) }).safeParse(await req.json().catch(() => null));
-  if (!body.success) return error('Enter the code from the SMS.');
-  const pending = await getPending();
-  if (!pending || pending.step !== 'otp') return error('That login expired. Start again.', 410);
+  const body = TokenBody.safeParse(await req.json().catch(() => null));
+  if (!body.success) return error('Bad request');
 
-  let token: string;
   let pbUserId: string;
   try {
-    token = await verifyOtp(pending.loginToken, Number(body.data.code));
-    pbUserId = await userId(token);
+    pbUserId = await userId(body.data.token);
   } catch (e) {
-    console.error('verifyOtpCode failed', e);
-    return error('That code did not work. Check the SMS and try again.', 401);
+    console.error('getUserDetails failed', e);
+    return error('PubliBike did not accept that login. Start again.', 401);
   }
 
   const rider = await riderByPbId(pbUserId);
-  if (rider) {
-    // Returning rider: log in and pick up new rides. Their earlier re-sync choice stands.
-    const consent = await latestConsent(rider.id);
-    await importAndSettle(rider.id, token, consent?.resync ?? false, false).catch((e) => console.error('import', e));
-    await clearPending();
-    await createSession(rider.id);
-    return json({ next: '/me' });
-  }
-  await setPending({ step: 'consent', token, pbUserId, phoneHash: pending.phoneHash, exp: Date.now() + 15 * 60_000 });
-  return json({ next: '/login/consent' });
+  if (!rider) return json({ next: '/login/consent' });
+  await importAndLogout(rider.id, body.data.token, false).catch((e) => console.error('import', e));
+  await createSession(rider.id);
+  return json({ next: '/me', done: true });
 }

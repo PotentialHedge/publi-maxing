@@ -23,15 +23,16 @@ export default function About() {
       </p>
       <h2>How it works</h2>
       <ul>
-        <li>You enter your PubliBike phone number. PubliBike sends you its usual login SMS.</li>
         <li>
-          With that code we log in to PubliBike&rsquo;s web API on your behalf, once, and read your ride history. We
-          make read-only calls: we can&rsquo;t and don&rsquo;t rent, unlock or pay for anything.
+          You enter your PubliBike phone number and the code from PubliBike&rsquo;s usual login SMS. Your browser sends
+          both straight to PubliBike; they never pass through our server.
         </li>
         <li>
-          Unless you turn on nightly re-sync, we log that session out at PubliBike straight after the import and keep no
-          login. You can delete everything from your stats page at any time.
+          Your browser hands us the resulting PubliBike session once. We use it to read your ride history (read-only
+          calls: we can&rsquo;t and don&rsquo;t rent, unlock or pay for anything), then log it out at PubliBike. We
+          never store it. To fetch new rides, log in again.
         </li>
+        <li>You can delete everything from your stats page at any time.</li>
         <li>
           Station names and locations come from the open GBFS feed on{' '}
           <a href="https://sharedmobility.ch">sharedmobility.ch</a> (Swiss Federal Office of Energy).

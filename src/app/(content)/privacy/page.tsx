@@ -14,16 +14,18 @@ export default function Privacy() {
       <h2>What we store</h2>
       <ul>
         <li>Your PubliBike account id, to recognise you when you log in again.</li>
-        <li>A keyed one-way hash of your phone number. We can&rsquo;t turn it back into the number.</li>
         <li>Your nickname and your visibility settings.</li>
         <li>
           Your rides: start and end station, start and end time, duration, vehicle type. Not vehicle numbers, invoices,
           prices or subscriptions.
         </li>
-        <li>Only if you turn on nightly re-sync: your PubliBike session token, encrypted (AES-256-GCM).</li>
         <li>When you agreed to what (consent records), and a session cookie to keep you logged in.</li>
       </ul>
-      <p>We don&rsquo;t store your name, email, address or payment details. We use no ad trackers.</p>
+      <p>
+        We don&rsquo;t store your name, email, address, payment details or PubliBike login. Your phone number and SMS
+        code go from your browser straight to PubliBike, so our server never sees them. The PubliBike session your
+        browser hands us is used for one import and logged out right after. We use no ad trackers.
+      </p>
       <h2>Analytics</h2>
       <p>
         We count page views with Umami, which we host ourselves on the same server. It sets no cookies and does not
@@ -46,8 +48,8 @@ export default function Privacy() {
       <h2>Your rights</h2>
       <ul>
         <li>Export: download all your data as JSON from your stats page.</li>
-        <li>Delete: one button on your stats page deletes your account, rides and any stored token for good.</li>
-        <li>Withdraw consent: switch off visibility or re-sync at any time.</li>
+        <li>Delete: one button on your stats page deletes your account and rides for good.</li>
+        <li>Withdraw consent: switch off visibility at any time.</li>
       </ul>
       <h2>Where it lives</h2>
       <p>

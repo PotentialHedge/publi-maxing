@@ -31,10 +31,6 @@ export function unseal(sealed: string, purpose = 'seal'): string | null {
   }
 }
 
-export function phoneHash(e164: string): string {
-  return createHmac('sha256', subkey('phone')).update(e164).digest('base64url');
-}
-
 export function sha256(s: string): string {
   return createHash('sha256').update(s).digest('base64url');
 }

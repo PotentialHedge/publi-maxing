@@ -64,16 +64,18 @@ The [PubliBike AGB](https://www.publibike.ch/de/agb) say:
     anything else.
   - We **only read ride history**. No unlocking, renting, billing or account changes, ever.
     The code only contains the calls listed above.
-  - **Default is a one-time import:** we fetch the history, then throw the token away.
-    Automatic re-sync is opt-in. Its token is stored encrypted, can be revoked from `/me`,
-    and is deleted on account deletion.
+  - **The login runs in the rider's browser** (velospot sends CORS `*`): the phone number
+    and SMS code go straight to PubliBike and never reach our server. The browser hands
+    our server the session token once per import; the server reads the history and logs
+    the token out. **We never store a PubliBike token** (decided 2026-11-28, replacing
+    the opt-in nightly re-sync). To fetch new rides, the rider logs in again.
 - **§8.4:** users can see their data and withdraw consent at any time. We mirror that:
   export and full delete in `/me`.
 - **Swiss data protection law (revDSG/nDSG):** publishing ride data is personal data
   processing that needs informed consent and data minimisation. Ride start/end stations
   with times can give away where someone lives or works. So:
   - Public by **opt-in nickname**, never phone numbers or real names. Phone numbers are
-    stored only as a salted hash, to recognise returning users.
+    never seen by our server; returning riders are recognised by PubliBike user id.
   - Public pages show only aggregates, and the date of a route record, never the time of
     day. Users can hide themselves from route boards and from all boards.
   - Consent is versioned and stored with a timestamp. We have a privacy page, and
@@ -108,17 +110,21 @@ The [PubliBike AGB](https://www.publibike.ch/de/agb) say:
 
 ```
 browser ──> Next.js (app)  ──> Postgres
-              │  route handlers: /api/auth/{start,verify}, /api/import, /api/me/*
-              └──> velospot.info (server-side only, read-only calls)
-worker (tools image) ──> nightly re-sync for opted-in users, GBFS station refresh
+browser ──> velospot.info (login: loginProcess, verifyOtpCode, logoutProcess)
+              │  route handlers: /api/auth/verify, /api/consent, /api/me/*
+              └──> velospot.info (getUserDetails, getUserRideHistory, logoutProcess with
+                   the token the browser hands over; never stored)
+worker (tools image) ──> GBFS station refresh
 ```
 
-- **Login:** `/login` asks for a phone number (calls `loginProcess`), then an OTP (`input-otp`,
-  calls `verifyOtpCode`). Both calls go through our server, because their API won't allow
-  cross-origin calls from our site. On success we create our own session (an httpOnly
-  cookie and a `sessions` table) keyed to the PubliBike user id. Before any import,
-  `/login/consent` shows exactly what we fetch, what becomes public, and the re-sync
-  choice.
+- **Login:** `/login` asks for a phone number, then the SMS code. The browser calls
+  `loginProcess` and `verifyOtpCode` itself (`src/lib/velospot-browser.ts`). It then posts
+  the token to `/api/auth/verify`, which reads the user id with `getUserDetails` (so the
+  identity can't be forged). A returning rider gets new rides imported, the token logged
+  out and our own session (an httpOnly cookie and a `sessions` table). A new rider goes to
+  `/login/consent` (what we fetch, what becomes public) while the token waits in that
+  tab's `sessionStorage`; agreeing posts it to `/api/consent`, which creates the rider,
+  imports and logs it out. Cancel logs it out from the browser.
 - **Import:** page through `getUserRideHistory`, upsert by PubliBike ride id (so it's
   idempotent), keep the raw JSON in `rides.raw` for re-parsing later. Rate-limited and
   serialised per user.
@@ -127,15 +133,14 @@ worker (tools image) ──> nightly re-sync for opted-in users, GBFS station re
 
 ### Data model (Drizzle)
 
-| table         | key columns                                                                                                                         |
-| ------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `riders`      | id, pb_user_id (unique), phone_hash, nickname (unique), visibility (`public`/`boards_only`/`private`), hide_from_routes, created_at |
-| `sessions`    | id, rider_id, expires_at                                                                                                            |
-| `consents`    | rider_id, version, resync, granted_at, revoked_at                                                                                   |
-| `pb_tokens`   | rider_id, token_enc (AES-GCM, key in env), expires_at, only if re-sync is on                                                        |
-| `stations`    | id, name, lat, lon, region, raw                                                                                                     |
-| `rides`       | id, rider_id, pb_ride_id (unique), start_station_id, end_station_id, started_at, ended_at, duration_s, vehicle_type, raw            |
-| `import_runs` | rider_id, started_at, finished_at, rides_new, error                                                                                 |
+| table         | key columns                                                                                                              |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `riders`      | id, pb_user_id (unique), nickname (unique), visibility (`public`/`boards_only`/`private`), hide_from_routes, created_at  |
+| `sessions`    | id, rider_id, expires_at                                                                                                 |
+| `consents`    | rider_id, version, resync, granted_at, revoked_at                                                                        |
+| `stations`    | id, name, lat, lon, region, raw                                                                                          |
+| `rides`       | id, rider_id, pb_ride_id (unique), start_station_id, end_station_id, started_at, ended_at, duration_s, vehicle_type, raw |
+| `import_runs` | rider_id, started_at, finished_at, rides_new, error                                                                      |
 
 Indexes: `rides(started_at)`, `rides(start_station_id, end_station_id, duration_s)`,
 `rides(rider_id, started_at)`. Leaderboards are plain SQL over a time window. If they
@@ -152,7 +157,7 @@ boards.
 | `/`                        | leaderboards: time and ride count, day/week/month toggle, your rank if logged in                                                                         | public |
 | `/routes`                  | Zürich map (MapLibre plus a free vector basemap, e.g. swisstopo light or OpenFreeMap), click station A then B → fastest and most-ridden boards, swap A/B | public |
 | `/u/[nickname]`            | public profile: aggregates only                                                                                                                          | public |
-| `/me`                      | personal stats dashboard, re-sync button, visibility settings, export JSON, delete account                                                               | rider  |
+| `/me`                      | personal stats dashboard, fetch new rides (log in again), visibility settings, export JSON, delete account                                               | rider  |
 | `/login`, `/login/consent` | OTP flow and consent                                                                                                                                     | —      |
 | `/about`, `/privacy`       | disclaimer, how it works, data handling                                                                                                                  | public |
 | `/healthz`                 | health check for Docker/Traefik                                                                                                                          | —      |
@@ -161,7 +166,7 @@ boards.
 
 - `docker-compose.prod.yml` modelled on acceptodds: `postgres`, `app` (Traefik labels
   `Host(publi.potentialhedge.com)`, security headers, Cloudflare-IP rate limit), `tools`
-  (migrations and scripts), and `worker` (re-sync and station refresh).
+  (migrations and scripts), and `worker` (station refresh).
 - On ben-docker-1 in `~/projects/publi-maxing`, deployed with the same commit-tagged image
   flow. A Postgres backup script copied from acceptodds' `pg-backup.sh`.
 - DNS: a proxied `publi` record in the potentialhedge.com Cloudflare zone, pointing at
@@ -185,6 +190,7 @@ boards.
 
 1. **Name:** publimaxxing.
 2. **Visibility:** opt-in, with the box ticked by default on the consent screen.
-3. **Re-sync:** one-time import by default, nightly re-sync opt-in.
+3. **Re-sync:** none. One import per login; we never store a PubliBike token (changed
+   2026-11-28 from "nightly re-sync opt-in").
 4. **No** heads-up email to PubliBike.
 5. **Region:** Zürich only for now.
