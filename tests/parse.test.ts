@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { indexStations, parseRide } from '@/server/parse';
 import { parseZurich } from '@/lib/time';
-import { normalizePhone } from '@/lib/phone';
+import { formatPhoneInput, normalizePhone } from '@/lib/phone';
 import { NICKNAME_RE } from '@/lib/nickname';
 import { clock, hms } from '@/lib/format';
 
@@ -65,8 +65,27 @@ describe('normalizePhone', () => {
     ['+41 78 123 45 67', '+41781234567'],
     ['0041781234567', '+41781234567'],
     ['+49 151 2345678', '+491512345678'],
+    ['78 123 45 67', '+41781234567'],
+    ['41781234567', '+41781234567'],
   ])('%s', (input, out) => expect(normalizePhone(input)).toBe(out));
   it('rejects junk', () => expect(normalizePhone('hello')).toBeNull());
+});
+
+describe('formatPhoneInput', () => {
+  it.each([
+    ['0781234567', '078 123 45 67'],
+    ['078', '078'],
+    ['0781', '078 1'],
+    ['7', '07'],
+    ['781234567', '078 123 45 67'],
+    ['78 123 45 67', '078 123 45 67'],
+    ['079 123 45 67 8', '079 123 45 67'],
+    ['+41781234567', '+41 78 123 45 67'],
+    ['+410781234567', '+41 78 123 45 67'],
+    ['+41', '+41'],
+    ['+49 151 2345678', '+49 151 2345678'],
+    ['', ''],
+  ])('%s → %s', (input, out) => expect(formatPhoneInput(input)).toBe(out));
 });
 
 describe('nicknames and formatting', () => {

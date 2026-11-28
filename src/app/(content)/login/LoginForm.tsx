@@ -3,7 +3,8 @@
 import { useRouter } from 'next/navigation';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Button } from '@/components/ui/Button';
-import { normalizePhone } from '@/lib/phone';
+import { OtpInput } from '@/components/ui/OtpInput';
+import { formatPhoneInput, normalizePhone } from '@/lib/phone';
 import { dropHeldToken, holdToken, logout, startLogin, VelospotError, verifyOtp } from '@/lib/velospot-browser';
 
 async function post(url: string, body: unknown) {
@@ -36,6 +37,7 @@ export function LoginForm() {
   const [loginToken, setLoginToken] = useState('');
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
+  const inFlight = useRef(false);
   const [err, setErr] = useState<string | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const ids = { phone: useId(), code: useId(), hint: useId(), err: useId() };
@@ -59,6 +61,9 @@ export function LoginForm() {
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
+    // The last digit and SMS autofill can both submit, possibly in the same frame.
+    if (inFlight.current) return;
+    inFlight.current = true;
     setErr(null);
     setBusy(true);
     try {
@@ -68,11 +73,13 @@ export function LoginForm() {
         // A login left on the consent screen in this tab: log it out at PubliBike first.
         await dropHeldToken();
         setLoginToken(await startLogin(e164).catch(loginError));
-        setSentTo(e164);
+        setSentTo(formatPhoneInput(e164));
         setStep('code');
       } else {
         // Straight from this browser to PubliBike: our server never sees the number or the code.
-        const token = await verifyOtp(loginToken, Number(code)).catch(() => {
+        // From the form, not state: an auto-submit can run before the last digit re-renders.
+        const otp = String(new FormData(e.currentTarget as HTMLFormElement).get('otp') ?? code);
+        const token = await verifyOtp(loginToken, Number(otp)).catch(() => {
           throw new Error('That code did not work. Check the SMS and try again.');
         });
         const r = await post('/api/auth/verify', { token }).catch(async (e) => {
@@ -88,7 +95,9 @@ export function LoginForm() {
       }
     } catch (e) {
       setErr((e as Error).message);
+      if (step === 'code') setCode(''); // empty boxes, ready for another try
     }
+    inFlight.current = false;
     setBusy(false);
   }
 
@@ -114,7 +123,7 @@ export function LoginForm() {
             required
             placeholder="078 123 45 67"
             value={phone}
-            onChange={(e) => setPhone(e.target.value)}
+            onChange={(e) => setPhone(formatPhoneInput(e.target.value))}
             className={field}
             autoFocus
           />
@@ -134,19 +143,13 @@ export function LoginForm() {
               Wrong number?
             </button>
           </p>
-          <input
+          <OtpInput
             id={ids.code}
-            type="text"
-            name="otp"
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            pattern="\d{4,8}"
-            maxLength={8}
-            required
             value={code}
-            onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
+            onChange={setCode}
+            // All six digits in: log in straight away, as WebOTP does below.
+            onComplete={() => requestAnimationFrame(() => formRef.current?.requestSubmit())}
             aria-describedby={ids.hint}
-            className={`${field} font-mono tracking-[0.4em]`}
             autoFocus
           />
         </div>
