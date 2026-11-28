@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { currentRider } from '@/server/session';
-import { myTopRoute, popularRoutes, routeBoard, zurichStations } from '@/server/stats';
+import { popularRoutes, routeBoard, topRoutes, zurichStations } from '@/server/stats';
 import { RouteDuel } from './RouteDuel';
 
 export const metadata: Metadata = {
@@ -13,15 +13,11 @@ export const dynamic = 'force-dynamic';
 export default async function RoutesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ from?: string; to?: string; peaks?: string }>;
+  searchParams: Promise<{ from?: string; to?: string; tops?: string }>;
 }) {
   const sp = await searchParams;
   const rider = await currentRider();
-  const [stations, popular, mine] = await Promise.all([
-    zurichStations(),
-    popularRoutes(),
-    rider ? myTopRoute(rider.id) : null,
-  ]);
+  const [stations, popular, tops] = await Promise.all([zurichStations(), popularRoutes(), topRoutes(rider?.id)]);
   const valid = (id?: string) => (id && stations.some((s) => s.id === id) ? id : null);
   const from = valid(sp.from);
   const to = valid(sp.to);
@@ -31,8 +27,8 @@ export default async function RoutesPage({
       <RouteDuel
         stations={stations}
         popular={popular}
-        mine={mine}
-        initialPeaks={sp.peaks === '1'}
+        tops={tops}
+        initialTops={sp.tops === '1'}
         initialFrom={from}
         initialTo={to}
         initialBoard={initial}

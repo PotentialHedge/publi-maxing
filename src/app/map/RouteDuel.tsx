@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/Button';
 import { Eyebrow } from '@/components/ui/Card';
 import { SwitchField } from '@/components/ui/Switch';
 import { clock, km, stationShort, VEHICLE } from '@/lib/format';
-import type { MyTopRoute, PopularRoute, StationPoint } from '@/server/stats';
+import type { PopularRoute, StationPoint, TopRoute } from '@/server/stats';
 
 type RouteData = {
   fastest: { rank: number; nickname: string; durationS: number; day: string; vehicleType: number | null }[];
@@ -21,8 +21,12 @@ type RouteData = {
 };
 
 const ZURICH: [number, number] = [8.5417, 47.3769];
-const PEAK_LAYERS = ['peak-routes', 'mine', 'busy', 'busy-labels'];
-const BUSY_TOP = 8;
+/** Thin dotted lines: round dots, spaced by the dash gap (in line widths). */
+const DOTTED = { layout: { 'line-cap': 'round' as const, 'line-join': 'round' as const }, dash: [0, 2] };
+
+type Coords = [number, number][];
+type Pair = { fromId: string; toId: string };
+const pairKey = (p: Pair) => `${p.fromId}>${p.toId}`;
 
 function cssVar(name: string) {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || '#ff4fb8';
@@ -31,16 +35,16 @@ function cssVar(name: string) {
 export function RouteDuel({
   stations,
   popular,
-  mine,
-  initialPeaks,
+  tops,
+  initialTops,
   initialFrom,
   initialTo,
   initialBoard,
 }: {
   stations: StationPoint[];
   popular: PopularRoute[];
-  mine: MyTopRoute | null;
-  initialPeaks: boolean;
+  tops: TopRoute[];
+  initialTops: boolean;
   initialFrom: string | null;
   initialTo: string | null;
   initialBoard: RouteData | null;
@@ -63,12 +67,23 @@ export function RouteDuel({
   }, [from, to]);
   const ids = { from: useId(), to: useId() };
   const byId = new Map(stations.map((s) => [s.id, s]));
-  const busiest = stations
-    .filter((s) => s.rides > 0)
-    .sort((a, b) => b.rides - a.rides)
-    .slice(0, BUSY_TOP);
-  const [peaks, setPeaks] = useState(initialPeaks);
-  const peaksRef = useRef(peaks);
+  const [showTops, setShowTops] = useState(initialTops);
+  const showTopsRef = useRef(showTops);
+  // Road geometry per station pair; a straight line until it arrives.
+  const [paths, setPaths] = useState<Record<string, Coords>>({});
+  const pathsRef = useRef(paths);
+  const asked = useRef(new Set<string>());
+  const want = useCallback((p: Pair) => {
+    const k = pairKey(p);
+    if (asked.current.has(k)) return;
+    asked.current.add(k);
+    fetch(`/api/path?from=${p.fromId}&to=${p.toId}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { coords: Coords } | null) => {
+        if (d?.coords?.length) setPaths((prev) => ({ ...prev, [k]: d.coords }));
+      })
+      .catch(() => {});
+  }, []);
 
   const pick = useCallback((id: string) => {
     const { from, to } = sel.current;
@@ -85,7 +100,7 @@ export function RouteDuel({
     const q = new URLSearchParams();
     if (from) q.set('from', from);
     if (to) q.set('to', to);
-    if (peaks) q.set('peaks', '1');
+    if (showTops) q.set('tops', '1');
     router.replace(q.size ? `${pathname}?${q}` : pathname, { scroll: false });
     if (!from || !to || fetched?.key === `${from}>${to}`) return;
     const ac = new AbortController();
@@ -95,7 +110,7 @@ export function RouteDuel({
       .catch(() => {});
     return () => ac.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [from, to, peaks, pathname, router]);
+  }, [from, to, showTops, pathname, router]);
 
   // The map: loaded only on this page, styles follow the colour scheme.
   useEffect(() => {
@@ -120,56 +135,25 @@ export function RouteDuel({
       const addLayers = () => {
         if (m.getSource('stations')) return;
         m.addSource('stations', { type: 'geojson', data: geojson(stations, sel.current) });
-        m.addSource('route', { type: 'geojson', data: line(byId, sel.current) });
-        m.addSource('peak-routes', { type: 'geojson', data: peakLines(byId, popular, mine) });
-        const vis = peaksRef.current ? 'visible' : 'none';
-        const maxRoute = Math.max(1, ...popular.map((r) => r.rides));
-        const maxStation = Math.max(1, ...stations.map((s) => s.rides));
+        m.addSource('route', { type: 'geojson', data: line(byId, sel.current, pathsRef.current) });
+        m.addSource('tops', { type: 'geojson', data: topLines(byId, tops, pathsRef.current) });
         m.addLayer({
-          id: 'peak-routes',
+          id: 'tops',
           type: 'line',
-          source: 'peak-routes',
-          filter: ['==', ['get', 'kind'], 'popular'],
-          layout: { visibility: vis, 'line-cap': 'round' },
+          source: 'tops',
+          layout: { ...DOTTED.layout, visibility: showTopsRef.current ? 'visible' : 'none' },
           paint: {
-            'line-color': cssVar('--mauve'),
-            'line-opacity': 0.85,
-            'line-width': ['interpolate', ['linear'], ['get', 'rides'], 1, 1.5, maxRoute, 7],
-          },
-        });
-        m.addLayer({
-          id: 'mine',
-          type: 'line',
-          source: 'peak-routes',
-          filter: ['==', ['get', 'kind'], 'mine'],
-          layout: { visibility: vis, 'line-cap': 'round' },
-          paint: { 'line-color': cssVar('--gold'), 'line-width': 5 },
-        });
-        m.addLayer({
-          id: 'busy',
-          type: 'circle',
-          source: 'stations',
-          filter: ['>', ['get', 'rides'], 0],
-          layout: { visibility: vis },
-          paint: {
-            'circle-color': cssVar('--accent'),
-            'circle-opacity': ['interpolate', ['linear'], ['get', 'rides'], 1, 0.15, maxStation, 0.5],
-            'circle-radius': [
-              'interpolate',
-              ['linear'],
-              ['zoom'],
-              11,
-              ['interpolate', ['linear'], ['get', 'rides'], 1, 5, maxStation, 18],
-              15,
-              ['interpolate', ['linear'], ['get', 'rides'], 1, 10, maxStation, 36],
-            ],
+            'line-color': ['case', ['get', 'you'], cssVar('--gold'), cssVar('--mauve')],
+            'line-width': ['case', ['get', 'you'], 3, 2],
+            'line-dasharray': DOTTED.dash,
           },
         });
         m.addLayer({
           id: 'route',
           type: 'line',
           source: 'route',
-          paint: { 'line-color': cssVar('--accent'), 'line-width': 3, 'line-dasharray': [2, 1.5] },
+          layout: DOTTED.layout,
+          paint: { 'line-color': cssVar('--accent'), 'line-width': 3, 'line-dasharray': DOTTED.dash },
         });
         m.addLayer({
           id: 'stations',
@@ -206,20 +190,6 @@ export function RouteDuel({
           layout: { 'text-field': ['get', 'short'], 'text-offset': [0, 1.3], 'text-anchor': 'top', 'text-size': 13 },
           paint: { 'text-color': cssVar('--ink'), 'text-halo-color': cssVar('--bg'), 'text-halo-width': 1.5 },
         });
-        m.addLayer({
-          id: 'busy-labels',
-          type: 'symbol',
-          source: 'stations',
-          filter: ['all', ['==', ['get', 'role'], 'none'], ['>', ['get', 'busyRank'], 0]],
-          layout: {
-            visibility: vis,
-            'text-field': ['concat', '#', ['to-string', ['get', 'busyRank']], ' ', ['get', 'short']],
-            'text-offset': [0, 1.3],
-            'text-anchor': 'top',
-            'text-size': 12,
-          },
-          paint: { 'text-color': cssVar('--ink'), 'text-halo-color': cssVar('--bg'), 'text-halo-width': 1.5 },
-        });
         fitRoute(m, byId, sel.current, 0);
       };
       m.on('style.load', addLayers);
@@ -227,15 +197,15 @@ export function RouteDuel({
         const id = e.features?.[0]?.properties?.id;
         if (id) pick(String(id));
       });
-      m.on('click', 'peak-routes', (e) => {
+      m.on('click', 'tops', (e) => {
         const p = e.features?.[0]?.properties;
         if (p?.from && p?.to && !m.queryRenderedFeatures(e.point, { layers: ['stations'] }).length) {
           setFrom(String(p.from));
           setTo(String(p.to));
         }
       });
-      m.on('mouseenter', 'peak-routes', () => (m.getCanvas().style.cursor = 'pointer'));
-      m.on('mouseleave', 'peak-routes', () => (m.getCanvas().style.cursor = ''));
+      m.on('mouseenter', 'tops', () => (m.getCanvas().style.cursor = 'pointer'));
+      m.on('mouseleave', 'tops', () => (m.getCanvas().style.cursor = ''));
       m.on('mouseenter', 'stations', () => (m.getCanvas().style.cursor = 'pointer'));
       m.on('mouseleave', 'stations', () => (m.getCanvas().style.cursor = ''));
       onScheme = () => m.setStyle(style());
@@ -251,20 +221,32 @@ export function RouteDuel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Show or hide the peaks layers.
+  // Ask for road paths of what is on screen.
   useEffect(() => {
-    peaksRef.current = peaks;
+    if (from && to) want({ fromId: from, toId: to });
+  }, [from, to, want]);
+  useEffect(() => {
+    if (showTops) for (const t of tops) want(t);
+  }, [showTops, tops, want]);
+
+  // Show or hide everyone's top routes; redraw lines when road paths arrive.
+  useEffect(() => {
+    showTopsRef.current = showTops;
+    pathsRef.current = paths;
     const m = map.current;
     if (!m?.isStyleLoaded()) return;
-    for (const id of PEAK_LAYERS) if (m.getLayer(id)) m.setLayoutProperty(id, 'visibility', peaks ? 'visible' : 'none');
-  }, [peaks]);
+    if (m.getLayer('tops')) m.setLayoutProperty('tops', 'visibility', showTops ? 'visible' : 'none');
+    (m.getSource('tops') as GeoJSONSource | undefined)?.setData(topLines(byId, tops, paths));
+    (m.getSource('route') as GeoJSONSource | undefined)?.setData(line(byId, sel.current, paths));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showTops, paths]);
 
   // Repaint selection.
   useEffect(() => {
     const m = map.current;
     if (!m?.isStyleLoaded()) return;
     (m.getSource('stations') as GeoJSONSource | undefined)?.setData(geojson(stations, { from, to }));
-    (m.getSource('route') as GeoJSONSource | undefined)?.setData(line(byId, { from, to }));
+    (m.getSource('route') as GeoJSONSource | undefined)?.setData(line(byId, { from, to }, pathsRef.current));
     fitRoute(m, byId, { from, to });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [from, to]);
@@ -296,16 +278,7 @@ export function RouteDuel({
       >
         <h1 className="text-2xl font-bold">Map</h1>
         <p className="mt-1 text-sm text-muted">Tap a start station, then a finish.</p>
-        <SwitchField
-          label="Peaks"
-          hint={
-            mine
-              ? 'Busiest stations, most ridden routes, and your top route.'
-              : 'Busiest stations and most ridden routes.'
-          }
-          checked={peaks}
-          onCheckedChange={setPeaks}
-        />
+        <SwitchField label="Everyone's top route" checked={showTops} onCheckedChange={setShowTops} />
 
         <div className="mt-4 grid grid-cols-[1fr_auto] items-end gap-x-2 gap-y-3">
           <div>
@@ -395,58 +368,40 @@ export function RouteDuel({
           </div>
         ) : (
           <div className="mt-5 space-y-5">
-            {peaks ? (
-              <>
-                {mine ? (
-                  <div>
-                    <Eyebrow>Your most ridden route</Eyebrow>
-                    <button
-                      type="button"
-                      onClick={() => (setFrom(mine.fromId), setTo(mine.toId))}
-                      className="flex w-full items-center justify-between gap-3 py-2.5 text-left hover:text-accent"
-                    >
-                      <span className="min-w-0 truncate font-semibold">
-                        <span
-                          className="mr-1.5 inline-block h-1 w-4 rounded-full bg-gold align-middle"
-                          aria-hidden="true"
-                        />
-                        {stationShort(mine.fromName)} → {stationShort(mine.toName)}
-                      </span>
-                      <span className="shrink-0 text-sm text-muted">
-                        {mine.rides} rides{mine.bestS ? ` · ${clock(mine.bestS)}` : ''}
-                      </span>
-                    </button>
-                    <p className="text-xs text-muted">Only you see this.</p>
-                  </div>
-                ) : null}
-                <div>
-                  <Eyebrow>Busiest stations</Eyebrow>
-                  {busiest.length === 0 ? (
-                    <p className="text-muted">No public rides yet.</p>
-                  ) : (
-                    <ol className="divide-y divide-line">
-                      {busiest.map((s, i) => (
-                        <li key={s.id}>
+            {showTops ? (
+              <div>
+                <Eyebrow>Everyone&apos;s top route</Eyebrow>
+                {tops.length === 0 ? (
+                  <p className="text-muted">No public rides yet.</p>
+                ) : (
+                  <ul className="divide-y divide-line">
+                    {[...tops]
+                      .sort((a, b) => Number(b.isYou) - Number(a.isYou) || b.rides - a.rides)
+                      .map((t) => (
+                        <li key={t.nickname}>
                           <button
                             type="button"
-                            onClick={() => pick(s.id)}
+                            onClick={() => (setFrom(t.fromId), setTo(t.toId))}
                             className="flex w-full items-center justify-between gap-3 py-2 text-left hover:text-accent"
                           >
-                            <span className="min-w-0 truncate font-semibold">
-                              <span className="mr-2 text-muted tabular-nums">#{i + 1}</span>
-                              {stationShort(s.name)}
+                            <span className="min-w-0">
+                              <span className={`block text-sm font-bold ${t.isYou ? 'text-gold' : 'text-muted'}`}>
+                                {t.isYou ? `${t.nickname} (you)` : t.nickname}
+                              </span>
+                              <span className="block truncate font-semibold">
+                                {stationShort(t.fromName)} → {stationShort(t.toName)}
+                              </span>
                             </span>
-                            <span className="shrink-0 text-sm text-muted">{s.rides} rides</span>
+                            <span className="shrink-0 text-sm text-muted">{t.rides} rides</span>
                           </button>
                         </li>
                       ))}
-                    </ol>
-                  )}
-                </div>
-              </>
+                  </ul>
+                )}
+              </div>
             ) : null}
             <div>
-              <Eyebrow>{peaks ? 'Most ridden routes' : 'Popular duels'}</Eyebrow>
+              <Eyebrow>Popular duels</Eyebrow>
               {popular.length === 0 ? (
                 <p className="text-muted">No public rides yet.</p>
               ) : (
@@ -507,13 +462,6 @@ function fitRoute(
 }
 
 function geojson(stations: StationPoint[], sel: { from: string | null; to: string | null }) {
-  const busyRank = new Map(
-    stations
-      .filter((s) => s.rides > 0)
-      .sort((a, b) => b.rides - a.rides)
-      .slice(0, BUSY_TOP)
-      .map((s, i) => [s.id, i + 1]),
-  );
   return {
     type: 'FeatureCollection' as const,
     features: stations.map((s) => ({
@@ -523,58 +471,54 @@ function geojson(stations: StationPoint[], sel: { from: string | null; to: strin
         id: s.id,
         short: stationShort(s.name),
         rides: s.rides,
-        busyRank: busyRank.get(s.id) ?? 0,
         role: s.id === sel.from ? 'from' : s.id === sel.to ? 'to' : 'none',
       },
     })),
   };
 }
 
-function line(byId: Map<string, StationPoint>, sel: { from: string | null; to: string | null }) {
-  const a = sel.from ? byId.get(sel.from) : null;
-  const b = sel.to ? byId.get(sel.to) : null;
-  return {
-    type: 'FeatureCollection' as const,
-    features:
-      a && b
-        ? [
-            {
-              type: 'Feature' as const,
-              geometry: {
-                type: 'LineString' as const,
-                coordinates: [
-                  [a.lon, a.lat],
-                  [b.lon, b.lat],
-                ],
-              },
-              properties: {},
-            },
-          ]
-        : [],
-  };
+function coordsFor(byId: Map<string, StationPoint>, p: Pair, paths: Record<string, Coords>): Coords | null {
+  const road = paths[pairKey(p)];
+  if (road) return road;
+  const a = byId.get(p.fromId);
+  const b = byId.get(p.toId);
+  return a && b
+    ? [
+        [a.lon, a.lat],
+        [b.lon, b.lat],
+      ]
+    : null;
 }
 
-function peakLines(byId: Map<string, StationPoint>, popular: PopularRoute[], mine: MyTopRoute | null) {
-  const routes = [...popular.map((r) => ({ ...r, kind: 'popular' })), ...(mine ? [{ ...mine, kind: 'mine' }] : [])];
+function topLines(byId: Map<string, StationPoint>, tops: TopRoute[], paths: Record<string, Coords>) {
+  // Yours last, so it draws on top.
+  const sorted = [...tops].sort((a, b) => Number(a.isYou) - Number(b.isYou));
   return {
     type: 'FeatureCollection' as const,
-    features: routes.flatMap((r) => {
-      const a = byId.get(r.fromId);
-      const b = byId.get(r.toId);
-      if (!a || !b) return [];
+    features: sorted.flatMap((t) => {
+      const coordinates = coordsFor(byId, t, paths);
+      if (!coordinates) return [];
       return [
         {
           type: 'Feature' as const,
-          geometry: {
-            type: 'LineString' as const,
-            coordinates: [
-              [a.lon, a.lat],
-              [b.lon, b.lat],
-            ],
-          },
-          properties: { kind: r.kind, from: r.fromId, to: r.toId, rides: r.rides },
+          geometry: { type: 'LineString' as const, coordinates },
+          properties: { from: t.fromId, to: t.toId, you: t.isYou, nickname: t.nickname },
         },
       ];
     }),
+  };
+}
+
+function line(
+  byId: Map<string, StationPoint>,
+  sel: { from: string | null; to: string | null },
+  paths: Record<string, Coords>,
+) {
+  const coordinates = sel.from && sel.to ? coordsFor(byId, { fromId: sel.from, toId: sel.to }, paths) : null;
+  return {
+    type: 'FeatureCollection' as const,
+    features: coordinates
+      ? [{ type: 'Feature' as const, geometry: { type: 'LineString' as const, coordinates }, properties: {} }]
+      : [],
   };
 }

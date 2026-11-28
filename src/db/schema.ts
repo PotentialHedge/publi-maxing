@@ -136,3 +136,17 @@ export const importRuns = pgTable(
   },
   (t) => [index('import_runs_rider').on(t.riderId)],
 );
+
+/** Cached bike routes on the road network between two stations (from the OSRM bike router). */
+export const roadPaths = pgTable(
+  'road_paths',
+  {
+    fromId: text('from_id').notNull(),
+    toId: text('to_id').notNull(),
+    coords: jsonb('coords').$type<[number, number][]>().notNull(),
+    distanceM: integer('distance_m').notNull(),
+    durationS: integer('duration_s').notNull(),
+    fetchedAt: timestamp('fetched_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('road_paths_pair').on(t.fromId, t.toId)],
+);
