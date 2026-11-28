@@ -23,7 +23,13 @@ export default function Privacy() {
         <li>Only if you turn on nightly re-sync: your PubliBike session token, encrypted (AES-256-GCM).</li>
         <li>When you agreed to what (consent records), and a session cookie to keep you logged in.</li>
       </ul>
-      <p>We don&rsquo;t store your name, email, address or payment details. We use no analytics or ad trackers.</p>
+      <p>We don&rsquo;t store your name, email, address or payment details. We use no ad trackers.</p>
+      <h2>Analytics</h2>
+      <p>
+        We count page views with Umami, which we host ourselves on the same server. It sets no cookies and does not
+        recognise you from one visit to the next. It records the page (without anything personal in the address), the
+        referring site, your browser, device type and country. It never sees who you are or anything about your rides.
+      </p>
       <h2>What is public</h2>
       <p>Nothing, unless you switch on &ldquo;Show me on the leaderboards&rdquo;. If you do:</p>
       <ul>

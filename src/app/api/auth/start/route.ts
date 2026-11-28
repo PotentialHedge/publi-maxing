@@ -2,8 +2,8 @@ import { z } from 'zod';
 import { normalizePhone } from '@/lib/phone';
 import { phoneHash } from '@/server/crypto';
 import { clientIp, error, json, rateLimited, sameOrigin } from '@/server/http';
-import { setPending } from '@/server/session';
-import { startLogin, VelospotError } from '@/server/velospot';
+import { getPending, setPending } from '@/server/session';
+import { logout, startLogin, VelospotError } from '@/server/velospot';
 
 export async function POST(req: Request) {
   if (!sameOrigin(req)) return error('Bad origin', 403);
@@ -13,6 +13,9 @@ export async function POST(req: Request) {
   if (rateLimited(`ip:${clientIp(req)}`, 8, 15 * 60_000) || rateLimited(`phone:${phone}`, 3, 15 * 60_000)) {
     return error('Too many codes requested. Wait a few minutes and try again.', 429);
   }
+  // A login left on the consent screen: its token is replaced below, so log it out at PubliBike first.
+  const prev = await getPending();
+  if (prev?.step === 'consent') await logout(prev.token);
   try {
     const loginToken = await startLogin(phone);
     await setPending({ step: 'otp', loginToken, phoneHash: phoneHash(phone), exp: Date.now() + 10 * 60_000 });

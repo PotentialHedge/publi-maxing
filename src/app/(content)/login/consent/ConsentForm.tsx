@@ -35,6 +35,13 @@ export function ConsentForm({ suggestion }: { suggestion: string }) {
     router.refresh();
   }
 
+  async function onCancel() {
+    setBusy(true);
+    await fetch('/api/auth/cancel', { method: 'POST' }).catch(() => {});
+    router.push('/');
+    router.refresh();
+  }
+
   return (
     <form onSubmit={onSubmit} className="mt-6 space-y-5">
       <div className="space-y-2">
@@ -98,6 +105,9 @@ export function ConsentForm({ suggestion }: { suggestion: string }) {
       ) : null}
       <Button type="submit" size="lg" className="w-full" disabled={busy || !agree}>
         {busy ? 'Importing your rides… (up to a minute)' : 'Import my rides'}
+      </Button>
+      <Button type="button" variant="ghost" className="w-full" disabled={busy} onClick={onCancel}>
+        Cancel, import nothing
       </Button>
     </form>
   );
