@@ -1,4 +1,6 @@
 import type { Metadata } from 'next';
+import { AddRidesButton } from '@/components/AddRidesButton';
+import { currentRider } from '@/server/session';
 import { popularRoutes, routeBoard, zurichStations } from '@/server/stats';
 import { RouteDuel } from './RouteDuel';
 import { parseTop, TOP_MAX } from './top';
@@ -16,7 +18,7 @@ export default async function RoutesPage({
   searchParams: Promise<{ from?: string; to?: string; top?: string }>;
 }) {
   const sp = await searchParams;
-  const [stations, popular] = await Promise.all([zurichStations(), popularRoutes(TOP_MAX)]);
+  const [stations, popular, rider] = await Promise.all([zurichStations(), popularRoutes(TOP_MAX), currentRider()]);
   const valid = (id?: string) => (id && stations.some((s) => s.id === id) ? id : null);
   const from = valid(sp.from);
   const to = valid(sp.to);
@@ -31,6 +33,7 @@ export default async function RoutesPage({
         initialTo={to}
         initialBoard={initial}
       />
+      {rider ? null : <AddRidesButton onMap />}
     </main>
   );
 }
