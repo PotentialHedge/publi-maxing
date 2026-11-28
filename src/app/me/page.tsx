@@ -1,0 +1,43 @@
+import type { Metadata } from 'next';
+import { redirect } from 'next/navigation';
+import { RiderProfile } from '@/components/RiderProfile';
+import { hasResyncToken } from '@/server/riders';
+import { currentRider } from '@/server/session';
+import { riderStats } from '@/server/stats';
+import { MeActions, Settings } from './Settings';
+
+export const metadata: Metadata = { title: 'My stats' };
+export const dynamic = 'force-dynamic';
+
+export default async function MePage({ searchParams }: { searchParams: Promise<{ import?: string }> }) {
+  const rider = await currentRider();
+  if (!rider) redirect('/login');
+  const sp = await searchParams;
+  const [s, resync] = await Promise.all([riderStats(rider.id), hasResyncToken(rider.id)]);
+  const last = rider.lastImportAt
+    ? new Intl.DateTimeFormat('en-CH', { timeZone: 'Europe/Zurich', dateStyle: 'medium', timeStyle: 'short' }).format(
+        rider.lastImportAt,
+      )
+    : 'never';
+  return (
+    <div className="space-y-8">
+      {sp.import === 'failed' ? (
+        <p role="alert" className="rounded-card bg-[#c4203a]/15 px-5 py-3">
+          The import from PubliBike failed. Log out and in again to retry.
+        </p>
+      ) : null}
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="text-muted">Logged in as</p>
+          <h1 className="text-4xl font-bold">{rider.nickname}</h1>
+          <p className="mt-1 text-sm text-muted">
+            {rider.isPublic ? 'Public on the boards' : 'Private: hidden from the boards'} · last import {last}
+          </p>
+        </div>
+        <MeActions resync={resync} />
+      </div>
+      <RiderProfile s={s} privateDetails />
+      <Settings nickname={rider.nickname} isPublic={rider.isPublic} showOnRoutes={rider.showOnRoutes} resync={resync} />
+    </div>
+  );
+}

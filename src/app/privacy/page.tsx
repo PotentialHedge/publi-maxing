@@ -1,0 +1,53 @@
+import type { Metadata } from 'next';
+import { Prose } from '@/components/Prose';
+
+export const metadata: Metadata = { title: 'Privacy' };
+
+export default function Privacy() {
+  return (
+    <Prose>
+      <h1>Privacy</h1>
+      <p>
+        Short version: we store the minimum to build your stats, you decide what&rsquo;s public, and you can export or
+        delete everything yourself at any time. This follows the Swiss Federal Act on Data Protection (revFADP).
+      </p>
+      <h2>What we store</h2>
+      <ul>
+        <li>Your PubliBike account id, to recognise you when you log in again.</li>
+        <li>A keyed one-way hash of your phone number. We can&rsquo;t turn it back into the number.</li>
+        <li>Your nickname and your visibility settings.</li>
+        <li>
+          Your rides: start and end station, start and end time, duration, vehicle type. Not vehicle numbers, invoices,
+          prices or subscriptions.
+        </li>
+        <li>Only if you turn on nightly re-sync: your PubliBike session token, encrypted (AES-256-GCM).</li>
+        <li>When you agreed to what (consent records), and a session cookie to keep you logged in.</li>
+      </ul>
+      <p>We don&rsquo;t store your name, email, address or payment details. We use no analytics or ad trackers.</p>
+      <h2>What is public</h2>
+      <p>Nothing, unless you switch on &ldquo;Show me on the leaderboards&rdquo;. If you do:</p>
+      <ul>
+        <li>Your nickname and totals (time, number of rides, distance) on the leaderboards and your profile page.</li>
+        <li>
+          If you also leave &ldquo;Show me on route duels&rdquo; on: your best time per route and how often you rode it,
+          with the date but never the time of day.
+        </li>
+      </ul>
+      <p>
+        Your individual rides, your weekday/hour pattern and your most-used stations are shown only to you, because they
+        could reveal where you live or work.
+      </p>
+      <h2>Your rights</h2>
+      <ul>
+        <li>Export: download all your data as JSON from your stats page.</li>
+        <li>Delete: one button on your stats page deletes your account, rides and any stored token for good.</li>
+        <li>Withdraw consent: switch off visibility or re-sync at any time.</li>
+      </ul>
+      <h2>Where it lives</h2>
+      <p>
+        On a server operated by Potential Hedge, behind Cloudflare. Contact:{' '}
+        <span className="font-bold">agent.benedict@potentialhedge.com</span>.
+      </p>
+    </Prose>
+  );
+}

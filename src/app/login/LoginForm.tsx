@@ -1,0 +1,139 @@
+'use client';
+
+import { useRouter } from 'next/navigation';
+import { useEffect, useId, useRef, useState } from 'react';
+import { Button } from '@/components/ui/Button';
+
+async function post(url: string, body: unknown) {
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error ?? 'Something went wrong.');
+  return data;
+}
+
+const field =
+  'w-full rounded-2xl bg-surface px-4 py-3 text-lg ring-1 ring-line placeholder:text-muted/60 focus:ring-2 focus:ring-accent focus:outline-none';
+
+export function LoginForm() {
+  const router = useRouter();
+  const [step, setStep] = useState<'phone' | 'code'>('phone');
+  const [phone, setPhone] = useState('');
+  const [sentTo, setSentTo] = useState('');
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const ids = { phone: useId(), code: useId(), hint: useId(), err: useId() };
+
+  // WebOTP where the browser has it; autocomplete="one-time-code" covers the rest.
+  useEffect(() => {
+    if (step !== 'code' || !('OTPCredential' in window)) return;
+    const ac = new AbortController();
+    navigator.credentials
+      .get({ otp: { transport: ['sms'] }, signal: ac.signal } as CredentialRequestOptions)
+      .then((cred) => {
+        const otp = cred as unknown as { code?: string } | null;
+        if (otp?.code) {
+          setCode(otp.code);
+          requestAnimationFrame(() => formRef.current?.requestSubmit());
+        }
+      })
+      .catch(() => {});
+    return () => ac.abort();
+  }, [step]);
+
+  async function onSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setErr(null);
+    setBusy(true);
+    try {
+      if (step === 'phone') {
+        const r = await post('/api/auth/start', { phone });
+        setSentTo(r.phone);
+        setStep('code');
+      } else {
+        const r = await post('/api/auth/verify', { code });
+        router.push(r.next);
+        router.refresh();
+        return;
+      }
+    } catch (e) {
+      setErr((e as Error).message);
+    }
+    setBusy(false);
+  }
+
+  return (
+    <form
+      ref={formRef}
+      onSubmit={onSubmit}
+      method="post"
+      className="mt-8 space-y-4"
+      aria-describedby={err ? ids.err : undefined}
+    >
+      {step === 'phone' ? (
+        <div className="space-y-2">
+          <label htmlFor={ids.phone} className="font-bold">
+            Phone number
+          </label>
+          <input
+            id={ids.phone}
+            type="tel"
+            name="phone"
+            autoComplete="tel"
+            inputMode="tel"
+            required
+            placeholder="078 123 45 67"
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
+            className={field}
+            autoFocus
+          />
+        </div>
+      ) : (
+        <div className="space-y-2">
+          <label htmlFor={ids.code} className="font-bold">
+            Code from the SMS
+          </label>
+          <p id={ids.hint} className="text-sm text-muted">
+            PubliBike sent a code to {sentTo}.{' '}
+            <button
+              type="button"
+              className="font-bold text-accent underline"
+              onClick={() => (setStep('phone'), setCode(''))}
+            >
+              Wrong number?
+            </button>
+          </p>
+          <input
+            id={ids.code}
+            type="text"
+            name="otp"
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            pattern="\d{4,8}"
+            maxLength={8}
+            required
+            value={code}
+            onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
+            aria-describedby={ids.hint}
+            className={`${field} font-mono tracking-[0.4em]`}
+            autoFocus
+          />
+        </div>
+      )}
+      {err ? (
+        <p id={ids.err} role="alert" className="rounded-xl bg-[#c4203a]/15 px-4 py-2 text-[#ff8a9c]">
+          {err}
+        </p>
+      ) : null}
+      <Button type="submit" size="lg" className="w-full" disabled={busy}>
+        {busy ? (step === 'phone' ? 'Texting you…' : 'Checking…') : step === 'phone' ? 'Send me a code' : 'Log in'}
+      </Button>
+    </form>
+  );
+}

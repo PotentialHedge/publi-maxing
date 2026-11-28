@@ -1,0 +1,36 @@
+import type { Metadata } from 'next';
+import { redirect } from 'next/navigation';
+import { currentRider } from '@/server/session';
+import { LoginForm } from './LoginForm';
+
+export const metadata: Metadata = { title: 'Log in' };
+
+export default async function LoginPage() {
+  if (await currentRider()) redirect('/me');
+  return (
+    <div className="mx-auto max-w-md pt-6">
+      <div className="mx-auto mb-5 grid size-14 place-items-center rounded-full bg-mauve/60 text-white shadow-md">
+        <svg
+          viewBox="0 0 24 24"
+          className="size-7"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          aria-hidden="true"
+        >
+          <path
+            d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      </div>
+      <h1 className="text-center text-4xl font-bold">Log in to max</h1>
+      <p className="mt-3 text-center text-muted">
+        Use the phone number of your PubliBike account. PubliBike texts you a code; we use it once to read your ride
+        history. Nothing is imported until you agree on the next screen.
+      </p>
+      <LoginForm />
+    </div>
+  );
+}

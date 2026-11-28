@@ -1,0 +1,117 @@
+# Production: https://publi.potentialhedge.com, on ben-docker-1 in ~/projects/publi-maxing.
+#
+# Behind the host's shared Traefik (~/proxy), which owns :80/:443 and admits only
+# Cloudflare. No ports are published here: `app` joins the external `web` network and
+# is routed by its labels. Cloudflare SSL mode for potentialhedge.com is "Full".
+#
+# One-time: scripts/init-env-production.sh
+#
+# Deploy (commit first; the image is tagged with HEAD):
+#   test -z "$(git status --porcelain)" && export GIT_COMMIT=$(git rev-parse --short HEAD)
+#   docker compose -f docker-compose.prod.yml --env-file .env.production --profile tools build
+#   docker compose -f docker-compose.prod.yml --env-file .env.production up -d postgres
+#   docker compose -f docker-compose.prod.yml --env-file .env.production run --rm tools
+#   docker compose -f docker-compose.prod.yml --env-file .env.production up -d app worker
+
+name: publimaxing
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: '10m'
+    max-file: '5'
+
+services:
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}']
+      interval: 30s
+      timeout: 5s
+      retries: 20
+
+  app:
+    build:
+      context: .
+      target: app
+      args:
+        GIT_COMMIT: ${GIT_COMMIT:-unknown}
+    image: publimaxing-app:${GIT_COMMIT:-latest}
+    restart: unless-stopped
+    logging: *logging
+    env_file: .env.production
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - default
+      - web
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3000/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    labels:
+      - publimaxing.commit=${GIT_COMMIT:-unknown}
+      - traefik.enable=true
+      - traefik.docker.network=web
+      - traefik.http.routers.publimaxing.rule=Host(`publi.potentialhedge.com`)
+      - traefik.http.routers.publimaxing.entrypoints=websecure
+      - traefik.http.routers.publimaxing.tls=true
+      - traefik.http.routers.publimaxing.middlewares=publimaxing-headers,publimaxing-ratelimit
+      - traefik.http.services.publimaxing.loadbalancer.server.port=3000
+      - traefik.http.middlewares.publimaxing-headers.headers.contenttypenosniff=true
+      - traefik.http.middlewares.publimaxing-headers.headers.framedeny=true
+      - traefik.http.middlewares.publimaxing-headers.headers.referrerpolicy=strict-origin-when-cross-origin
+      - traefik.http.middlewares.publimaxing-headers.headers.stsseconds=31536000
+      - traefik.http.middlewares.publimaxing-ratelimit.ratelimit.average=30
+      - traefik.http.middlewares.publimaxing-ratelimit.ratelimit.burst=60
+      - traefik.http.middlewares.publimaxing-ratelimit.ratelimit.period=1s
+      - traefik.http.middlewares.publimaxing-ratelimit.ratelimit.sourcecriterion.requestheadername=Cf-Connecting-Ip
+
+  # Daily station refresh and the nightly re-sync for riders who opted in.
+  worker:
+    build:
+      context: .
+      target: tools
+    image: publimaxing-tools
+    restart: unless-stopped
+    logging: *logging
+    env_file: .env.production
+    command: ['npm', 'run', 'worker']
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  tools:
+    build:
+      context: .
+      target: tools
+    image: publimaxing-tools
+    profiles: [tools]
+    env_file: .env.production
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+
+networks:
+  web:
+    external: true

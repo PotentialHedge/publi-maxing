@@ -1,0 +1,108 @@
+import Link from 'next/link';
+import { Board } from '@/components/Board';
+import { Button } from '@/components/ui/Button';
+import { Segmented } from '@/components/ui/Segmented';
+import { Stat } from '@/components/ui/Stat';
+import { hms, int, km } from '@/lib/format';
+import { currentRider } from '@/server/session';
+import { leaderboards, parseWindow, WINDOW_LABEL, WINDOWS } from '@/server/stats';
+
+export const dynamic = 'force-dynamic';
+
+const WINDOW_SHORT = { day: 'Day', week: 'Week', month: 'Month', all: 'All time' } as const;
+
+export default async function Home({ searchParams }: { searchParams: Promise<{ w?: string; deleted?: string }> }) {
+  const sp = await searchParams;
+  const w = parseWindow(sp.w);
+  const rider = await currentRider();
+  const b = await leaderboards(w, rider ? { id: rider.id, isPublic: rider.isPublic } : undefined);
+
+  const href = (n: string) => `/u/${encodeURIComponent(n)}`;
+  return (
+    <div className="space-y-8">
+      {sp.deleted ? (
+        <p role="status" className="rounded-card bg-surface-2 px-5 py-3">
+          Your account and all your rides are deleted.
+        </p>
+      ) : null}
+
+      <section className="flex flex-wrap items-end justify-between gap-6">
+        <div className="max-w-xl">
+          <h1 className="text-4xl leading-tight font-bold sm:text-5xl">
+            Who&rsquo;s <span className="text-accent">maxing</span> PubliBike?
+          </h1>
+          <p className="mt-3 text-lg text-muted">
+            Zürich&rsquo;s PubliBike riders, ranked by time in the saddle. Log in with your PubliBike number to import
+            your rides and join the board.
+          </p>
+          {!rider ? (
+            <Button asChild size="lg" className="mt-5">
+              <Link href="/login">Import my rides</Link>
+            </Button>
+          ) : null}
+        </div>
+        <Segmented
+          param="w"
+          value={w}
+          label="Time window"
+          options={WINDOWS.map((v) => ({ value: v, label: WINDOW_SHORT[v] }))}
+        />
+      </section>
+
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <Stat label={`Riders · ${WINDOW_LABEL[w].toLowerCase()}`} value={int(b.totals.riders)} />
+        <Stat label="Rides" value={int(b.totals.rides)} />
+        <Stat label="Time in the saddle" value={hms(b.totals.totalS)} accent />
+      </div>
+
+      {rider && b.you?.time ? (
+        <p className="rounded-card bg-accent/12 px-5 py-3 ring-1 ring-accent/40">
+          {rider.isPublic ? 'You are' : 'You would be'} <strong>#{b.you.time.rank}</strong> by time and{' '}
+          <strong>#{b.you.rides?.rank}</strong> by rides ({WINDOW_LABEL[w].toLowerCase()}).
+          {!rider.isPublic ? (
+            <>
+              {' '}
+              You are hidden from the board.{' '}
+              <Link href="/me#settings" className="font-bold underline">
+                Go public
+              </Link>
+            </>
+          ) : null}
+        </p>
+      ) : null}
+
+      <div className="grid gap-4 md:grid-cols-2">
+        <Board
+          id="by-time"
+          title="Most time riding"
+          valueLabel="Time"
+          empty="Nobody rode in this window. Yet."
+          entries={b.byTime.map((r) => ({
+            key: r.riderId,
+            rank: r.rank,
+            name: r.nickname,
+            href: href(r.nickname),
+            value: hms(r.totalS),
+            sub: r.distanceM ? `${km(r.distanceM)} as the crow flies` : undefined,
+            isYou: r.isYou,
+          }))}
+        />
+        <Board
+          id="by-rides"
+          title="Most rides"
+          valueLabel="Rides"
+          empty="No rides here."
+          entries={b.byRides.map((r) => ({
+            key: r.riderId,
+            rank: r.rank,
+            name: r.nickname,
+            href: href(r.nickname),
+            value: int(r.rides),
+            sub: `Ø ${hms(Math.round(r.totalS / Math.max(1, r.rides)))}`,
+            isYou: r.isYou,
+          }))}
+        />
+      </div>
+    </div>
+  );
+}

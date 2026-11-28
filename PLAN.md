@@ -47,7 +47,7 @@ plus MapLibre for the map.
   (milestone M1).
 - Fonts: **Frutiger** (Bold 700 / Roman 400) and SF Pro. Frutiger is a commercial font
   (Linotype). We can't take their font file, so we use a free font that looks like
-  Frutiger (candidates: *Hind*, *Mukta*, *Istok Web*; I'll pick one next to screenshots).
+  Frutiger (candidates: _Hind_, _Mukta_, _Istok Web_; I'll pick one next to screenshots).
 - The station list and live counts are public (GBFS via sharedmobility.ch, plus the
   `pbvsng/stations` endpoint `publibike-bar` already uses).
 
@@ -83,7 +83,7 @@ The [PubliBike AGB](https://www.publibike.ch/de/agb) say:
   always shown.
 - **Remaining risk:** PubliBike can block us or ask us to stop at any time. The API may
   change without notice. If they object, we stop the importer and keep or delete the data
-  as they ask. *Optional:* a friendly heads-up email to PubliBike before launch (your call).
+  as they ask. _Optional:_ a friendly heads-up email to PubliBike before launch (your call).
 
 ## 3. Design: the "evil twin"
 
@@ -127,15 +127,15 @@ worker (tools image) ──> nightly re-sync for opted-in users, GBFS station re
 
 ### Data model (Drizzle)
 
-| table | key columns |
-|---|---|
-| `riders` | id, pb_user_id (unique), phone_hash, nickname (unique), visibility (`public`/`boards_only`/`private`), hide_from_routes, created_at |
-| `sessions` | id, rider_id, expires_at |
-| `consents` | rider_id, version, resync, granted_at, revoked_at |
-| `pb_tokens` | rider_id, token_enc (AES-GCM, key in env), expires_at, only if re-sync is on |
-| `stations` | id, name, lat, lon, region, raw |
-| `rides` | id, rider_id, pb_ride_id (unique), start_station_id, end_station_id, started_at, ended_at, duration_s, vehicle_type, raw |
-| `import_runs` | rider_id, started_at, finished_at, rides_new, error |
+| table         | key columns                                                                                                                         |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `riders`      | id, pb_user_id (unique), phone_hash, nickname (unique), visibility (`public`/`boards_only`/`private`), hide_from_routes, created_at |
+| `sessions`    | id, rider_id, expires_at                                                                                                            |
+| `consents`    | rider_id, version, resync, granted_at, revoked_at                                                                                   |
+| `pb_tokens`   | rider_id, token_enc (AES-GCM, key in env), expires_at, only if re-sync is on                                                        |
+| `stations`    | id, name, lat, lon, region, raw                                                                                                     |
+| `rides`       | id, rider_id, pb_ride_id (unique), start_station_id, end_station_id, started_at, ended_at, duration_s, vehicle_type, raw            |
+| `import_runs` | rider_id, started_at, finished_at, rides_new, error                                                                                 |
 
 Indexes: `rides(started_at)`, `rides(start_station_id, end_station_id, duration_s)`,
 `rides(rider_id, started_at)`. Leaderboards are plain SQL over a time window. If they
@@ -147,15 +147,15 @@ boards.
 
 ### Pages
 
-| route | content | auth |
-|---|---|---|
-| `/` | leaderboards: time and ride count, day/week/month toggle, your rank if logged in | public |
-| `/routes` | Zürich map (MapLibre plus a free vector basemap, e.g. swisstopo light or OpenFreeMap), click station A then B → fastest and most-ridden boards, swap A/B | public |
-| `/u/[nickname]` | public profile: aggregates only | public |
-| `/me` | personal stats dashboard, re-sync button, visibility settings, export JSON, delete account | rider |
-| `/login`, `/login/consent` | OTP flow and consent | — |
-| `/about`, `/privacy` | disclaimer, how it works, data handling | public |
-| `/healthz` | health check for Docker/Traefik | — |
+| route                      | content                                                                                                                                                  | auth   |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| `/`                        | leaderboards: time and ride count, day/week/month toggle, your rank if logged in                                                                         | public |
+| `/routes`                  | Zürich map (MapLibre plus a free vector basemap, e.g. swisstopo light or OpenFreeMap), click station A then B → fastest and most-ridden boards, swap A/B | public |
+| `/u/[nickname]`            | public profile: aggregates only                                                                                                                          | public |
+| `/me`                      | personal stats dashboard, re-sync button, visibility settings, export JSON, delete account                                                               | rider  |
+| `/login`, `/login/consent` | OTP flow and consent                                                                                                                                     | —      |
+| `/about`, `/privacy`       | disclaimer, how it works, data handling                                                                                                                  | public |
+| `/healthz`                 | health check for Docker/Traefik                                                                                                                          | —      |
 
 ## 5. Deployment
 
@@ -170,16 +170,16 @@ boards.
 
 ## 6. Milestones
 
-| # | deliverable |
-|---|---|
-| M0 | Scaffold: Next.js, Tailwind, Radix, Drizzle, dev compose, CI lint/test, disclaimer banner, empty pages |
-| M1 | **Needs you:** one OTP. Document the velospot API (`docs/velospot-api.md`) and save anonymised fixtures. Design study screenshots, then the token and font choice. |
-| M2 | Login → consent → import, sessions, rides in the DB, delete and export |
-| M3 | Leaderboards (`/`), public profiles |
-| M4 | `/me` stats dashboard |
-| M5 | `/routes` map and route duels |
-| M6 | Prod compose, Traefik, DNS, backups, deployed at publi.potentialhedge.com |
-| M7 | Polish: empty states, seeded demo data for dev, accessibility pass, unit tests for parsing, plausibility and leaderboard SQL |
+| #   | deliverable                                                                                                                                                        |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| M0  | Scaffold: Next.js, Tailwind, Radix, Drizzle, dev compose, CI lint/test, disclaimer banner, empty pages                                                             |
+| M1  | **Needs you:** one OTP. Document the velospot API (`docs/velospot-api.md`) and save anonymised fixtures. Design study screenshots, then the token and font choice. |
+| M2  | Login → consent → import, sessions, rides in the DB, delete and export                                                                                             |
+| M3  | Leaderboards (`/`), public profiles                                                                                                                                |
+| M4  | `/me` stats dashboard                                                                                                                                              |
+| M5  | `/routes` map and route duels                                                                                                                                      |
+| M6  | Prod compose, Traefik, DNS, backups, deployed at publi.potentialhedge.com                                                                                          |
+| M7  | Polish: empty states, seeded demo data for dev, accessibility pass, unit tests for parsing, plausibility and leaderboard SQL                                       |
 
 ## 7. Decisions (agreed 2026-11-28)
 

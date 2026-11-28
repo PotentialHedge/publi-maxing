@@ -1,0 +1,128 @@
+/*
+ * publimaxing: the evil twin of the PubliBike app. Same bones (a humanist sans in the
+ * Frutiger mould, aubergine and magenta, white rounded cards, pill buttons with a drop
+ * shadow), but dark by default, louder, and obsessed with ranks.
+ */
+@import 'tailwindcss';
+
+:root {
+  color-scheme: dark light;
+
+  /* PubliBike's own colours, for reference: #4c2441 aubergine, #6f4f67 mauve, #9f277d magenta, #f5f5f5 page. */
+  --bg-light: #f4eef2;
+  --bg-dark: #13070f;
+  --surface-light: #ffffff;
+  --surface-dark: #1f0e1a;
+  --surface-2-light: #ece2e9;
+  --surface-2-dark: #2c1626;
+  --ink-light: #2b0f23;
+  --ink-dark: #f8ecf4;
+  --muted-light: #6d5466;
+  --muted-dark: #b59cad;
+  --line-light: #e2d5de;
+  --line-dark: #3a2133;
+  --chrome-light: #2b0f23;
+  --chrome-dark: #0a0308;
+  --accent-light: #c01884;
+  --accent-dark: #ff4fb8;
+  --accent-ink-light: #ffffff;
+  --accent-ink-dark: #22000f;
+  --mauve-light: #6f4f67;
+  --mauve-dark: #8c6a83;
+  --gold-light: #a86d00;
+  --gold-dark: #ffc54d;
+  --lime-light: #477a00;
+  --lime-dark: #b8f04a;
+
+  --bg: var(--bg-dark);
+  --surface: var(--surface-dark);
+  --surface-2: var(--surface-2-dark);
+  --ink: var(--ink-dark);
+  --muted: var(--muted-dark);
+  --line: var(--line-dark);
+  --chrome: var(--chrome-dark);
+  --accent: var(--accent-dark);
+  --accent-ink: var(--accent-ink-dark);
+  --mauve: var(--mauve-dark);
+  --gold: var(--gold-dark);
+  --lime: var(--lime-dark);
+
+  @media (prefers-color-scheme: light) {
+    --bg: var(--bg-light);
+    --surface: var(--surface-light);
+    --surface-2: var(--surface-2-light);
+    --ink: var(--ink-light);
+    --muted: var(--muted-light);
+    --line: var(--line-light);
+    --chrome: var(--chrome-light);
+    --accent: var(--accent-light);
+    --accent-ink: var(--accent-ink-light);
+    --mauve: var(--mauve-light);
+    --gold: var(--gold-light);
+    --lime: var(--lime-light);
+  }
+
+  accent-color: var(--accent);
+  scrollbar-color: var(--mauve) transparent;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-chrome: var(--chrome);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-mauve: var(--mauve);
+  --color-gold: var(--gold);
+  --color-lime: var(--lime);
+  --font-sans: var(--font-hind), 'Frutiger', 'Segoe UI', system-ui, sans-serif;
+  --radius-card: 1.25rem;
+}
+
+html {
+  background: var(--bg);
+  color: var(--ink);
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  font-family: var(--font-sans);
+  font-feature-settings: 'tnum' 1;
+}
+
+::selection {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* MapLibre: keep its controls on-brand. */
+.maplibregl-ctrl-group {
+  background: var(--surface) !important;
+  border-radius: 999px !important;
+}
+.maplibregl-ctrl-attrib {
+  background: color-mix(in oklab, var(--surface) 80%, transparent) !important;
+  color: var(--muted) !important;
+  font-size: 10px;
+}
+.maplibregl-ctrl-attrib a {
+  color: var(--muted) !important;
+}

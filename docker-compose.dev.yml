@@ -1,0 +1,23 @@
+# Dev database only: `next dev` runs on the host and talks to this over 127.0.0.1:55452.
+name: publimaxing-dev
+
+services:
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: publimaxing
+      POSTGRES_PASSWORD: publimaxing
+      POSTGRES_DB: publimaxing
+    ports:
+      - '127.0.0.1:55452:5432'
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U publimaxing -d publimaxing']
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  pgdata:
