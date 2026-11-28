@@ -9,10 +9,12 @@ import { Board } from '@/components/Board';
 import { Button } from '@/components/ui/Button';
 import { Eyebrow } from '@/components/ui/Card';
 import { Segmented } from '@/components/ui/Segmented';
+import { cn } from '@/lib/cn';
 import { clock, km, stationShort, VEHICLE } from '@/lib/format';
 import { decodePolyline } from '@/lib/polyline';
 import type { PopularRoute, StationPoint } from '@/server/stats';
 import { parseTop, TOP_CHOICES, type Top } from './top';
+import { useSheet } from './useSheet';
 
 type RouteData = {
   fastest: { rank: number; nickname: string; durationS: number; month: string; vehicleType: number | null }[];
@@ -70,11 +72,17 @@ export function RouteDuel({
   const ids = { from: useId(), to: useId(), sheet: useId() };
   const byId = new Map(stations.map((s) => [s.id, s]));
   const [top, setTop] = useState<Top>(initialTop);
-  // Phones: the panel is a bottom sheet that can fold down to its title row.
-  // It starts folded unless a route is already picked, and opens when one is.
-  const [sheetOpen, setSheetOpen] = useState(Boolean(initialFrom && initialTo));
-  const sheetEl = useRef<HTMLElement>(null);
-  const sheetHeadEl = useRef<HTMLDivElement>(null);
+  // Phones: the panel is a bottom sheet you drag between closed (its title row), half and
+  // full. It starts closed unless a route is already picked, and opens to half when one is.
+  const {
+    snap,
+    setSnap,
+    sheetRef: sheetEl,
+    headRef: sheetHeadEl,
+    dragProps,
+  } = useSheet(initialFrom && initialTo ? 'half' : 'closed');
+  const sheetOpen = snap !== 'closed';
+  const openSheet = useCallback(() => setSnap((s) => (s === 'closed' ? 'half' : s)), [setSnap]);
   const resultsEl = useRef<HTMLDivElement>(null);
   // On a phone the boards sit below the pickers: scroll the sheet to them when a route is picked.
   useEffect(() => {
@@ -83,7 +91,7 @@ export function RouteDuel({
     if (!key || !sheet || !results || window.innerWidth >= 768) return;
     const head = sheetHeadEl.current?.offsetHeight ?? 0;
     sheet.scrollTo({ top: results.offsetTop - head - 4, behavior: 'smooth' });
-  }, [key]);
+  }, [key, sheetEl, sheetHeadEl]);
   const tops = popular.slice(0, top);
   const topsRef = useRef(tops);
   // Road geometry per station pair; a straight line until it arrives.
@@ -102,16 +110,19 @@ export function RouteDuel({
       .catch(() => {});
   }, []);
 
-  const pick = useCallback((id: string) => {
-    const { from, to } = sel.current;
-    if (!from || (from && to)) {
-      setFrom(id);
-      setTo(null);
-    } else if (id !== from) {
-      setTo(id);
-      setSheetOpen(true);
-    }
-  }, []);
+  const pick = useCallback(
+    (id: string) => {
+      const { from, to } = sel.current;
+      if (!from || (from && to)) {
+        setFrom(id);
+        setTo(null);
+      } else if (id !== from) {
+        setTo(id);
+        openSheet();
+      }
+    },
+    [openSheet],
+  );
 
   // Keep the URL shareable and fetch the boards when both ends are set.
   useEffect(() => {
@@ -263,7 +274,7 @@ export function RouteDuel({
         if (p?.from && p?.to) {
           setFrom(String(p.from));
           setTo(String(p.to));
-          setSheetOpen(true);
+          openSheet();
         }
       });
       popup.current = new ml.Popup({ closeButton: false, closeOnClick: false, offset: 12, className: 'pm-popup' });
@@ -357,17 +368,31 @@ export function RouteDuel({
         />
       </div>
 
-      {/* The panel: a foldable bottom sheet on phones, a left sidebar card from md up. */}
+      {/*
+        The panel: on phones a bottom sheet with three heights (useSheet), dragged by its
+        head; from md up a left sidebar card. While dragging, useSheet sets the height inline.
+      */}
       <section
         ref={sheetEl}
         aria-label="Map controls and route boards"
-        className="absolute inset-x-2 bottom-2 z-10 max-h-[50%] overflow-y-auto overscroll-contain rounded-card bg-surface p-3 ring-1 ring-line md:inset-x-auto md:top-4 md:bottom-auto md:left-4 md:max-h-[calc(100%-2rem)] md:w-[26rem] md:p-4"
+        data-snap={snap}
+        className={cn(
+          'group absolute inset-x-0 bottom-0 z-10 overflow-y-auto overscroll-contain rounded-t-card bg-surface px-3 pb-3 shadow-[0_-4px_24px_rgb(0_0_0/0.18)] ring-1 ring-line',
+          'transition-[height] duration-300 ease-out data-[dragging]:transition-none motion-reduce:transition-none',
+          'max-md:data-[snap=closed]:h-[var(--sheet-head,4.75rem)] max-md:data-[snap=closed]:overflow-hidden max-md:data-[snap=full]:h-[calc(100%-0.75rem)] max-md:data-[snap=half]:h-1/2',
+          'md:inset-x-auto md:top-4 md:bottom-auto md:left-4 md:h-auto md:max-h-[calc(100%-2rem)] md:w-[26rem] md:rounded-card md:p-4 md:shadow-none md:transition-none',
+        )}
       >
-        {/* Sticky on phones, so Hide stays in reach while the sheet scrolls. */}
+        {/* The handle: sticky, so it stays in reach while the sheet scrolls. */}
         <div
           ref={sheetHeadEl}
-          className="-top-3 z-10 -mx-3 -mt-3 flex items-center justify-between gap-3 rounded-t-card bg-surface p-3 max-md:sticky md:m-0 md:p-0"
+          {...dragProps}
+          className="top-0 z-10 -mx-3 flex touch-none items-center justify-between gap-3 bg-surface px-3 pt-5 pb-3 select-none max-md:sticky max-md:cursor-grab max-md:active:cursor-grabbing md:m-0 md:touch-auto md:p-0 md:select-auto"
         >
+          <span
+            aria-hidden="true"
+            className="absolute top-2 left-1/2 h-1.5 w-10 -translate-x-1/2 rounded-full bg-line md:hidden"
+          />
           <div className="min-w-0">
             <h1 className="text-xl font-bold md:text-2xl">Map</h1>
             {!sheetOpen ? (
@@ -385,7 +410,7 @@ export function RouteDuel({
             className="md:hidden"
             aria-expanded={sheetOpen}
             aria-controls={ids.sheet}
-            onClick={() => setSheetOpen((o) => !o)}
+            onClick={() => setSnap(sheetOpen ? 'closed' : 'half')}
           >
             {sheetOpen ? 'Hide' : 'Show'}
             <span aria-hidden="true" className={`inline-block transition ${sheetOpen ? '' : 'rotate-180'}`}>
@@ -393,7 +418,7 @@ export function RouteDuel({
             </span>
           </Button>
         </div>
-        <div id={ids.sheet} className={sheetOpen ? undefined : 'max-md:hidden'}>
+        <div id={ids.sheet} className={sheetOpen ? undefined : 'max-md:hidden max-md:group-data-[dragging]:block'}>
           <p className="mt-1 text-sm text-muted">Tap a start station, then a finish.</p>
           <div className="mt-3 flex items-center justify-between gap-3">
             <span className="font-bold">Top routes</span>

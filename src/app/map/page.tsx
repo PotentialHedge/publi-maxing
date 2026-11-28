@@ -22,7 +22,7 @@ export default async function RoutesPage({
   const to = valid(sp.to);
   const initial = from && to ? await routeBoard(from, to) : null;
   return (
-    <main className="relative min-h-[32rem] flex-1">
+    <main className="relative min-h-[32rem] flex-1 overflow-hidden">
       <RouteDuel
         stations={stations}
         popular={popular}
