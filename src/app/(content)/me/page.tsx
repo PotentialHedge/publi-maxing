@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { RiderProfile } from '@/components/RiderProfile';
+import { ShareStats } from '@/components/ShareStats';
 import { hasResyncToken } from '@/server/riders';
 import { currentRider } from '@/server/session';
 import { riderStats } from '@/server/stats';
@@ -34,7 +35,10 @@ export default async function MePage({ searchParams }: { searchParams: Promise<{
             {rider.isPublic ? 'Public on the boards' : 'Private: hidden from the boards'} · last import {last}
           </p>
         </div>
-        <MeActions resync={resync} />
+        <div className="flex flex-wrap items-center gap-2">
+          <ShareStats nickname={rider.nickname} own isPublic={rider.isPublic} />
+          <MeActions resync={resync} />
+        </div>
       </div>
       <RiderProfile s={s} privateDetails />
       <Settings nickname={rider.nickname} isPublic={rider.isPublic} showOnRoutes={rider.showOnRoutes} resync={resync} />

@@ -19,8 +19,7 @@ export function Button({ variant = 'primary', size = 'md', asChild, className, .
         size === 'lg' && 'min-h-12 px-7 text-lg',
         size === 'md' && 'min-h-11 px-5 text-base',
         size === 'sm' && 'min-h-9 px-4 text-sm',
-        variant === 'primary' &&
-          'bg-accent text-accent-ink hover:bg-accent-hover',
+        variant === 'primary' && 'bg-accent text-accent-ink hover:bg-accent-hover',
         variant === 'secondary' && 'bg-mauve text-white hover:bg-mauve-hover',
         variant === 'ghost' && 'text-ink hover:bg-surface-2',
         variant === 'danger' && 'bg-danger text-white hover:bg-danger-ink',

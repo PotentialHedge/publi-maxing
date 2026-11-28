@@ -14,6 +14,8 @@ export const metadata: Metadata = {
   title: { default: 'publimaxxing: PubliBike leaderboards', template: '%s · publimaxxing' },
   description:
     'Who rides PubliBike the most in Zürich? Leaderboards, route records and personal stats. Unofficial, not affiliated with PubliBike.',
+  openGraph: { siteName: 'publimaxxing', locale: 'en_CH', type: 'website' },
+  twitter: { card: 'summary_large_image' },
 };
 
 export const viewport: Viewport = {

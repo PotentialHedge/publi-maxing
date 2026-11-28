@@ -344,7 +344,14 @@ function fitRoute(
       [Math.min(a.lon, b.lon), Math.min(a.lat, b.lat)],
       [Math.max(a.lon, b.lon), Math.max(a.lat, b.lat)],
     ],
-    { padding: window.innerWidth >= 768 ? { top: 80, bottom: 80, right: 80, left: 480 } : { top: 60, left: 40, right: 40, bottom: window.innerHeight * 0.55 + 20 }, maxZoom: 15, duration },
+    {
+      padding:
+        window.innerWidth >= 768
+          ? { top: 80, bottom: 80, right: 80, left: 480 }
+          : { top: 60, left: 40, right: 40, bottom: window.innerHeight * 0.55 + 20 },
+      maxZoom: 15,
+      duration,
+    },
   );
 }
 
