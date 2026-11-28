@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { FARES, SHORT_TRIP_M } from '@/lib/fares';
-import { chf, clock, hms, int, km, stationShort, VEHICLE } from '@/lib/format';
+import { chf, chfAmount, clock, hms, int, km, stationShort, VEHICLE } from '@/lib/format';
 import type { RiderStats } from '@/server/stats';
 import { Heatmap, MonthBars } from './charts';
 import { Card, Eyebrow } from './ui/Card';
@@ -175,19 +175,25 @@ function TramCompare({ s, privateDetails }: { s: RiderStats; privateDetails?: bo
           sub={`for ${int(t.trips)} trips${t.dayPasses ? `, ${t.dayPasses} as day passes` : ''}`}
           accent
         />
-        <Stat label="Ticket value" value={chf(t.rappen)} sub="at ZVV single fares" />
+        <Stat label="Ticket value" unit="CHF" value={chfAmount(t.rappen)} sub="at ZVV single fares" />
         {privateDetails ? (
           <>
             <Stat
               label="Overdraft fees paid"
-              value={chf(s.fees.rappen)}
+              unit="CHF"
+              value={chfAmount(s.fees.rappen)}
               sub={
                 s.fees.rides
                   ? `on ${int(s.fees.rides)} rides · biggest ${chf(s.fees.maxRappen)}`
                   : 'never charged extra'
               }
             />
-            <Stat label="Saved (only you see this)" value={chf(net)} sub="ticket value − overdraft fees" />
+            <Stat
+              label="Saved (only you see this)"
+              unit="CHF"
+              value={chfAmount(net)}
+              sub="ticket value − overdraft fees"
+            />
           </>
         ) : null}
       </div>

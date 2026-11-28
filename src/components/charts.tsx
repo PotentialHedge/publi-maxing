@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import { hms, int } from '@/lib/format';
 import { Tooltip } from './ui/Tooltip';
 
@@ -50,37 +51,63 @@ export function Heatmap({ cells }: { cells: { dow: number; hour: number; rides: 
   );
 }
 
-/** Monthly time in the saddle: one series, so no legend; the value is in each bar's tooltip. */
+/**
+ * Monthly time in the saddle. One series, so no legend. Tooltips under a finger are
+ * fiddly, so the numbers for one month sit in a line above the bars: the latest month
+ * at first, then whichever bar is tapped, hovered or focused.
+ */
 export function MonthBars({ months }: { months: { month: string; rides: number; totalS: number }[] }) {
+  const [active, setActive] = useState<number | null>(null);
   const max = Math.max(1, ...months.map((m) => m.totalS));
   const fmt = new Intl.DateTimeFormat('en', { month: 'short' });
+  const label = (m: { month: string }) => {
+    const [y, mo] = m.month.split('-').map(Number);
+    return { short: fmt.format(new Date(y, mo - 1)), long: `${fmt.format(new Date(y, mo - 1))} ${y}` };
+  };
+  const shown = months[active ?? months.length - 1];
   return (
     <figure>
-      <div className="flex h-40 items-end gap-[2px]" role="list" aria-label="Time riding per month">
-        {months.map((m) => {
-          const [y, mo] = m.month.split('-').map(Number);
-          const label = `${fmt.format(new Date(y, mo - 1))} ${y}`;
+      <p className="mb-3 text-sm" aria-live="polite">
+        {shown ? (
+          <>
+            <span className="font-bold">{label(shown).long}:</span> {hms(shown.totalS)}, {int(shown.rides)} ride
+            {shown.rides === 1 ? '' : 's'}
+          </>
+        ) : null}
+      </p>
+      <div
+        className="flex h-40 items-end gap-[2px]"
+        onPointerLeave={(e) => e.pointerType === 'mouse' && setActive(null)}
+      >
+        {months.map((m, i) => {
+          const l = label(m);
+          const on = i === (active ?? months.length - 1);
           return (
-            <Tooltip key={m.month} content={`${label}: ${hms(m.totalS)}, ${m.rides} rides`}>
-              <div
-                role="listitem"
-                aria-label={`${label}: ${hms(m.totalS)}`}
-                className="group flex h-full min-w-0 flex-1 flex-col justify-end"
+            <button
+              key={m.month}
+              type="button"
+              aria-label={`${l.long}: ${hms(m.totalS)}, ${m.rides} rides`}
+              aria-pressed={on}
+              onClick={() => setActive(i)}
+              onPointerEnter={(e) => e.pointerType === 'mouse' && setActive(i)}
+              onFocus={() => setActive(i)}
+              className="group flex h-full min-w-0 flex-1 touch-manipulation flex-col justify-end rounded-t-[4px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            >
+              <span
+                className={`block w-full rounded-t-[4px] transition ${on ? 'bg-accent-hover' : 'bg-accent group-hover:bg-accent-hover'}`}
+                style={{ height: `${Math.max(2, (m.totalS / max) * 100)}%` }}
+              />
+              <span
+                className={`mt-1 block truncate text-center text-[10px] ${on ? 'font-bold text-ink' : 'text-muted'}`}
               >
-                <div
-                  className="rounded-t-[4px] bg-accent transition group-hover:bg-accent-hover"
-                  style={{ height: `${Math.max(2, (m.totalS / max) * 100)}%` }}
-                />
-                <span className="mt-1 truncate text-center text-[10px] text-muted">
-                  {fmt.format(new Date(y, mo - 1))[0]}
-                </span>
-              </div>
-            </Tooltip>
+                {l.short[0]}
+              </span>
+            </button>
           );
         })}
       </div>
       <figcaption className="mt-2 text-sm text-muted">
-        Time riding per month. Hover or tap a bar for the numbers.
+        Time riding per month. Tap or hover a bar for its numbers.
       </figcaption>
     </figure>
   );

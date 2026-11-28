@@ -31,6 +31,12 @@ export function stationShort(name: string): string {
 export const VEHICLE: Record<number, string> = { 1: 'Bike', 2: 'E-bike', 3: 'Bike', 4: 'Cargo', 5: 'E-scooter' };
 
 const chfFmt = new Intl.NumberFormat('de-CH', { style: 'currency', currency: 'CHF', minimumFractionDigits: 2 });
+const amountFmt = new Intl.NumberFormat('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+/** 188280 → "1'882.80": the amount without the currency, for a separate "CHF" label. */
+export function chfAmount(rappen: number): string {
+  return amountFmt.format(rappen / 100);
+}
+
 /** 26810 → "CHF 268.10". */
 export function chf(rappen: number): string {
   return chfFmt.format(rappen / 100);
