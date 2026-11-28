@@ -163,33 +163,6 @@ export async function popularRoutes(limit = 12): Promise<PopularRoute[]> {
     group by 1, 2, 3, 4 order by rides desc, riders desc limit ${limit}`);
 }
 
-export type TopRoute = {
-  nickname: string;
-  isYou: boolean;
-  fromId: string;
-  toId: string;
-  fromName: string;
-  toName: string;
-  rides: number;
-};
-
-/**
- * Each rider's most ridden Zürich route: riders who are public and on route boards,
- * plus the viewer's own. Ties go to the more recent route.
- */
-export async function topRoutes(viewerId?: string): Promise<TopRoute[]> {
-  return rows<TopRoute>(sql`
-    select distinct on (r.id) r.nickname, (r.id = ${viewerId ?? ''}) as "isYou",
-           x.start_station_id as "fromId", x.end_station_id as "toId", a.name as "fromName", b.name as "toName",
-           count(*)::int as rides
-    from rides x join riders r on r.id = x.rider_id
-      join stations a on a.id = x.start_station_id join stations b on b.id = x.end_station_id
-    where ((r.is_public and r.show_on_routes) ${viewerId ? sql`or r.id = ${viewerId}` : sql``})
-      and x.start_station_id <> x.end_station_id and a.region_id = '36' and b.region_id = '36'
-    group by r.id, r.nickname, 3, 4, 5, 6
-    order by r.id, rides desc, max(x.started_at) desc`);
-}
-
 /** Everything /me and /u/<nickname> show. */
 export async function riderStats(riderId: string) {
   const [tot] = await rows<{

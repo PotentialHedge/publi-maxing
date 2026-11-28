@@ -8,10 +8,11 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Board } from '@/components/Board';
 import { Button } from '@/components/ui/Button';
 import { Eyebrow } from '@/components/ui/Card';
-import { SwitchField } from '@/components/ui/Switch';
+import { Segmented } from '@/components/ui/Segmented';
 import { clock, km, stationShort, VEHICLE } from '@/lib/format';
 import { decodePolyline } from '@/lib/polyline';
-import type { PopularRoute, StationPoint, TopRoute } from '@/server/stats';
+import type { PopularRoute, StationPoint } from '@/server/stats';
+import { parseTop, TOP_CHOICES, type Top } from './top';
 
 type RouteData = {
   fastest: { rank: number; nickname: string; durationS: number; day: string; vehicleType: number | null }[];
@@ -36,16 +37,14 @@ function cssVar(name: string) {
 export function RouteDuel({
   stations,
   popular,
-  tops,
-  initialTops,
+  initialTop,
   initialFrom,
   initialTo,
   initialBoard,
 }: {
   stations: StationPoint[];
   popular: PopularRoute[];
-  tops: TopRoute[];
-  initialTops: boolean;
+  initialTop: Top;
   initialFrom: string | null;
   initialTo: string | null;
   initialBoard: RouteData | null;
@@ -69,8 +68,9 @@ export function RouteDuel({
   }, [from, to]);
   const ids = { from: useId(), to: useId() };
   const byId = new Map(stations.map((s) => [s.id, s]));
-  const [showTops, setShowTops] = useState(initialTops);
-  const showTopsRef = useRef(showTops);
+  const [top, setTop] = useState<Top>(initialTop);
+  const tops = popular.slice(0, top);
+  const topsRef = useRef(tops);
   // Road geometry per station pair; a straight line until it arrives.
   const [paths, setPaths] = useState<Record<string, Coords>>({});
   const pathsRef = useRef(paths);
@@ -102,7 +102,7 @@ export function RouteDuel({
     const q = new URLSearchParams();
     if (from) q.set('from', from);
     if (to) q.set('to', to);
-    if (showTops) q.set('tops', '1');
+    if (top) q.set('top', String(top));
     router.replace(q.size ? `${pathname}?${q}` : pathname, { scroll: false });
     if (!from || !to || fetched?.key === `${from}>${to}`) return;
     const ac = new AbortController();
@@ -112,7 +112,7 @@ export function RouteDuel({
       .catch(() => {});
     return () => ac.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [from, to, showTops, pathname, router]);
+  }, [from, to, top, pathname, router]);
 
   // The map: loaded only on this page, styles follow the colour scheme.
   useEffect(() => {
@@ -138,24 +138,19 @@ export function RouteDuel({
         if (m.getSource('stations')) return;
         m.addSource('stations', { type: 'geojson', data: geojson(stations, sel.current) });
         m.addSource('route', { type: 'geojson', data: line(byId, sel.current, pathsRef.current) });
-        m.addSource('tops', { type: 'geojson', data: topLines(byId, tops, pathsRef.current) });
+        m.addSource('tops', { type: 'geojson', data: topLines(byId, topsRef.current, pathsRef.current) });
         m.addLayer({
           id: 'tops',
           type: 'line',
           source: 'tops',
-          layout: { ...DOTTED.layout, visibility: showTopsRef.current ? 'visible' : 'none' },
-          paint: {
-            'line-color': ['case', ['get', 'you'], cssVar('--gold'), cssVar('--mauve')],
-            'line-width': ['case', ['get', 'you'], 3, 2],
-            'line-dasharray': DOTTED.dash,
-          },
+          layout: DOTTED.layout,
+          paint: { 'line-color': cssVar('--mauve'), 'line-width': 2, 'line-dasharray': DOTTED.dash },
         });
         // Invisible, wider twin of the dotted lines, so they are easy to hover and click.
         m.addLayer({
           id: 'tops-hit',
           type: 'line',
           source: 'tops',
-          layout: { visibility: showTopsRef.current ? 'visible' : 'none' },
           paint: { 'line-color': '#000', 'line-opacity': 0, 'line-width': 14 },
         });
         // Hovered top route: drawn solid from start to finish, with both ends marked.
@@ -166,7 +161,7 @@ export function RouteDuel({
           source: 'hover',
           filter: ['==', ['geometry-type'], 'LineString'],
           layout: { 'line-cap': 'round', 'line-join': 'round' },
-          paint: { 'line-color': ['case', ['get', 'you'], cssVar('--gold'), cssVar('--accent')], 'line-width': 4 },
+          paint: { 'line-color': cssVar('--accent'), 'line-width': 4 },
         });
         m.addLayer({
           id: 'route',
@@ -246,15 +241,11 @@ export function RouteDuel({
         popup.current?.setLngLat(e.lngLat);
         if (pairKey(pair) === hovered) return;
         hovered = pairKey(pair);
-        const riders = tops.filter((t) => pairKey(t) === hovered);
+        const rank = popular.findIndex((t) => pairKey(t) === hovered);
+        if (rank < 0) return;
         const coords = coordsFor(byId, pair, pathsRef.current);
-        (m.getSource('hover') as GeoJSONSource | undefined)?.setData(
-          hoverData(
-            coords,
-            riders.some((r) => r.isYou),
-          ),
-        );
-        popup.current?.setDOMContent(hoverCard(byId, pair, riders)).addTo(m);
+        (m.getSource('hover') as GeoJSONSource | undefined)?.setData(hoverData(coords));
+        popup.current?.setDOMContent(hoverCard(popular[rank], rank + 1)).addTo(m);
       });
       m.on('mouseleave', 'tops-hit', () => {
         m.getCanvas().style.cursor = '';
@@ -282,26 +273,24 @@ export function RouteDuel({
     if (from && to) want({ fromId: from, toId: to });
   }, [from, to, want]);
   useEffect(() => {
-    if (showTops) for (const t of tops) want(t);
-  }, [showTops, tops, want]);
+    for (const t of popular.slice(0, top)) want(t);
+  }, [top, popular, want]);
 
   // Show or hide everyone's top routes; redraw lines when road paths arrive.
   useEffect(() => {
-    showTopsRef.current = showTops;
+    topsRef.current = popular.slice(0, top);
     pathsRef.current = paths;
     // Not isStyleLoaded(): it is false while tiles load. Before the layers exist, addLayers reads the refs.
     const m = map.current;
     if (!m?.getSource('tops')) return;
-    for (const id of ['tops', 'tops-hit'])
-      if (m.getLayer(id)) m.setLayoutProperty(id, 'visibility', showTops ? 'visible' : 'none');
-    if (!showTops) {
+    if (!top) {
       (m.getSource('hover') as GeoJSONSource | undefined)?.setData(EMPTY);
       popup.current?.remove();
     }
-    (m.getSource('tops') as GeoJSONSource | undefined)?.setData(topLines(byId, tops, paths));
+    (m.getSource('tops') as GeoJSONSource | undefined)?.setData(topLines(byId, topsRef.current, paths));
     (m.getSource('route') as GeoJSONSource | undefined)?.setData(line(byId, sel.current, paths));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showTops, paths]);
+  }, [top, paths]);
 
   // Repaint selection.
   useEffect(() => {
@@ -340,7 +329,15 @@ export function RouteDuel({
       >
         <h1 className="text-2xl font-bold">Map</h1>
         <p className="mt-1 text-sm text-muted">Tap a start station, then a finish.</p>
-        <SwitchField label="Everyone's top route" checked={showTops} onCheckedChange={setShowTops} />
+        <div className="mt-3 flex items-center justify-between gap-3">
+          <span className="font-bold">Top routes</span>
+          <Segmented
+            label="How many of the most ridden routes to draw"
+            value={String(top)}
+            options={TOP_CHOICES.map((n) => ({ value: String(n), label: n ? String(n) : 'Off' }))}
+            onChange={(v) => setTop(parseTop(v))}
+          />
+        </div>
 
         <div className="mt-4 grid grid-cols-[1fr_auto] items-end gap-x-2 gap-y-3">
           <div>
@@ -429,46 +426,14 @@ export function RouteDuel({
             />
           </div>
         ) : (
-          <div className="mt-5 space-y-5">
-            {showTops ? (
-              <div>
-                <Eyebrow>Everyone&apos;s top route</Eyebrow>
-                {tops.length === 0 ? (
-                  <p className="text-muted">No public rides yet.</p>
-                ) : (
-                  <ul className="divide-y divide-line">
-                    {[...tops]
-                      .sort((a, b) => Number(b.isYou) - Number(a.isYou) || b.rides - a.rides)
-                      .map((t) => (
-                        <li key={t.nickname}>
-                          <button
-                            type="button"
-                            onClick={() => (setFrom(t.fromId), setTo(t.toId))}
-                            className="flex w-full items-center justify-between gap-3 py-2 text-left hover:text-accent"
-                          >
-                            <span className="min-w-0">
-                              <span className={`block text-sm font-bold ${t.isYou ? 'text-gold' : 'text-muted'}`}>
-                                {t.isYou ? `${t.nickname} (you)` : t.nickname}
-                              </span>
-                              <span className="block truncate font-semibold">
-                                {stationShort(t.fromName)} → {stationShort(t.toName)}
-                              </span>
-                            </span>
-                            <span className="shrink-0 text-sm text-muted">{t.rides} rides</span>
-                          </button>
-                        </li>
-                      ))}
-                  </ul>
-                )}
-              </div>
-            ) : null}
+          <div className="mt-5">
             <div>
-              <Eyebrow>Popular duels</Eyebrow>
+              <Eyebrow>{top ? `Top ${top} routes` : 'Popular duels'}</Eyebrow>
               {popular.length === 0 ? (
                 <p className="text-muted">No public rides yet.</p>
               ) : (
                 <ul className="divide-y divide-line">
-                  {popular.map((r) => (
+                  {popular.slice(0, top || 12).map((r, i) => (
                     <li key={`${r.fromId}-${r.toId}`}>
                       <Link
                         href={`/map?from=${r.fromId}&to=${r.toId}`}
@@ -480,6 +445,7 @@ export function RouteDuel({
                         className="flex items-center justify-between gap-3 py-2.5 hover:text-accent"
                       >
                         <span className="min-w-0 truncate font-semibold">
+                          {top ? <span className="mr-2 text-muted tabular-nums">#{i + 1}</span> : null}
                           {stationShort(r.fromName)} → {stationShort(r.toName)}
                         </span>
                         <span className="shrink-0 text-sm text-muted">
@@ -541,7 +507,7 @@ function geojson(stations: StationPoint[], sel: { from: string | null; to: strin
 
 const EMPTY = { type: 'FeatureCollection' as const, features: [] };
 
-function hoverData(coords: Coords | null, you: boolean) {
+function hoverData(coords: Coords | null) {
   if (!coords) return EMPTY;
   const pt = (c: [number, number], end: string) => ({
     type: 'Feature' as const,
@@ -551,26 +517,23 @@ function hoverData(coords: Coords | null, you: boolean) {
   return {
     type: 'FeatureCollection' as const,
     features: [
-      { type: 'Feature' as const, geometry: { type: 'LineString' as const, coordinates: coords }, properties: { you } },
+      { type: 'Feature' as const, geometry: { type: 'LineString' as const, coordinates: coords }, properties: {} },
       pt(coords[0], 'from'),
       pt(coords[coords.length - 1], 'to'),
     ],
   };
 }
 
-/** Popup for a hovered top route: the route, then whose top route it is. */
-function hoverCard(byId: Map<string, StationPoint>, pair: Pair, riders: TopRoute[]) {
+/** Popup for a hovered top route: its rank, the route, and how many rides and riders. */
+function hoverCard(r: PopularRoute, rank: number) {
   const el = document.createElement('div');
   const route = document.createElement('p');
   route.className = 'font-bold';
-  route.textContent = `${stationShort(byId.get(pair.fromId)?.name ?? '')} → ${stationShort(byId.get(pair.toId)?.name ?? '')}`;
-  el.append(route);
-  for (const r of riders) {
-    const p = document.createElement('p');
-    p.className = r.isYou ? 'text-sm text-gold' : 'text-sm text-muted';
-    p.textContent = `${r.isYou ? `${r.nickname} (you)` : r.nickname} · ${r.rides} rides`;
-    el.append(p);
-  }
+  route.textContent = `#${rank} ${stationShort(r.fromName)} → ${stationShort(r.toName)}`;
+  const sub = document.createElement('p');
+  sub.className = 'text-sm text-muted';
+  sub.textContent = `${r.rides} rides · ${r.riders} riders${r.bestS ? ` · best ${clock(r.bestS)}` : ''}`;
+  el.append(route, sub);
   return el;
 }
 
@@ -587,19 +550,17 @@ function coordsFor(byId: Map<string, StationPoint>, p: Pair, paths: Record<strin
     : null;
 }
 
-function topLines(byId: Map<string, StationPoint>, tops: TopRoute[], paths: Record<string, Coords>) {
-  // Yours last, so it draws on top.
-  const sorted = [...tops].sort((a, b) => Number(a.isYou) - Number(b.isYou));
+function topLines(byId: Map<string, StationPoint>, tops: PopularRoute[], paths: Record<string, Coords>) {
   return {
     type: 'FeatureCollection' as const,
-    features: sorted.flatMap((t) => {
+    features: tops.flatMap((t) => {
       const coordinates = coordsFor(byId, t, paths);
       if (!coordinates) return [];
       return [
         {
           type: 'Feature' as const,
           geometry: { type: 'LineString' as const, coordinates },
-          properties: { from: t.fromId, to: t.toId, you: t.isYou, nickname: t.nickname },
+          properties: { from: t.fromId, to: t.toId },
         },
       ];
     }),

@@ -7,18 +7,20 @@ import { cn } from '@/lib/cn';
 
 /**
  * A segmented control bound to one URL search param, so the server renders the
- * selection and a link to it is shareable.
+ * selection and a link to it is shareable. With `onChange`, the caller owns the state instead.
  */
 export function Segmented({
   param,
   value,
   options,
   label,
+  onChange,
 }: {
-  param: string;
+  param?: string;
   value: string;
   options: { value: string; label: string }[];
   label: string;
+  onChange?: (v: string) => void;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -31,6 +33,7 @@ export function Segmented({
       aria-label={label}
       onValueChange={(v) => {
         if (!v) return;
+        if (onChange || !param) return onChange?.(v);
         const next = new URLSearchParams(params);
         next.set(param, v);
         start(() => router.replace(`${pathname}?${next}`, { scroll: false }));
