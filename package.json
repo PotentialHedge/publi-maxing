@@ -16,6 +16,7 @@
     "db:migrate": "tsx src/db/migrate.ts",
     "db:seed-demo": "tsx scripts/seed-demo.ts",
     "stations:refresh": "tsx scripts/refresh-stations.ts",
+    "paths:precompute": "tsx scripts/precompute-paths.ts",
     "import:file": "tsx scripts/import-file.ts",
     "worker": "tsx scripts/worker.ts",
     "format": "prettier --write .",

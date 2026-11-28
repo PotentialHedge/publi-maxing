@@ -1,7 +1,7 @@
 'use client';
 
 import 'maplibre-gl/dist/maplibre-gl.css';
-import type { GeoJSONSource, Map as MlMap } from 'maplibre-gl';
+import type { GeoJSONSource, Map as MlMap, Popup } from 'maplibre-gl';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/Button';
 import { Eyebrow } from '@/components/ui/Card';
 import { SwitchField } from '@/components/ui/Switch';
 import { clock, km, stationShort, VEHICLE } from '@/lib/format';
+import { decodePolyline } from '@/lib/polyline';
 import type { PopularRoute, StationPoint, TopRoute } from '@/server/stats';
 
 type RouteData = {
@@ -61,6 +62,7 @@ export function RouteDuel({
   const loading = Boolean(key && !board);
   const mapEl = useRef<HTMLDivElement>(null);
   const map = useRef<MlMap | null>(null);
+  const popup = useRef<Popup | null>(null);
   const sel = useRef({ from, to });
   useEffect(() => {
     sel.current = { from, to };
@@ -79,8 +81,8 @@ export function RouteDuel({
     asked.current.add(k);
     fetch(`/api/path?from=${p.fromId}&to=${p.toId}`)
       .then((r) => (r.ok ? r.json() : null))
-      .then((d: { coords: Coords } | null) => {
-        if (d?.coords?.length) setPaths((prev) => ({ ...prev, [k]: d.coords }));
+      .then((d: { polyline: string } | null) => {
+        if (d?.polyline) setPaths((prev) => ({ ...prev, [k]: decodePolyline(d.polyline) }));
       })
       .catch(() => {});
   }, []);
@@ -148,6 +150,24 @@ export function RouteDuel({
             'line-dasharray': DOTTED.dash,
           },
         });
+        // Invisible, wider twin of the dotted lines, so they are easy to hover and click.
+        m.addLayer({
+          id: 'tops-hit',
+          type: 'line',
+          source: 'tops',
+          layout: { visibility: showTopsRef.current ? 'visible' : 'none' },
+          paint: { 'line-color': '#000', 'line-opacity': 0, 'line-width': 14 },
+        });
+        // Hovered top route: drawn solid from start to finish, with both ends marked.
+        m.addSource('hover', { type: 'geojson', data: EMPTY });
+        m.addLayer({
+          id: 'hover-line',
+          type: 'line',
+          source: 'hover',
+          filter: ['==', ['geometry-type'], 'LineString'],
+          layout: { 'line-cap': 'round', 'line-join': 'round' },
+          paint: { 'line-color': ['case', ['get', 'you'], cssVar('--gold'), cssVar('--accent')], 'line-width': 4 },
+        });
         m.addLayer({
           id: 'route',
           type: 'line',
@@ -183,6 +203,18 @@ export function RouteDuel({
           },
         });
         m.addLayer({
+          id: 'hover-ends',
+          type: 'circle',
+          source: 'hover',
+          filter: ['==', ['geometry-type'], 'Point'],
+          paint: {
+            'circle-radius': 7,
+            'circle-color': ['match', ['get', 'end'], 'from', cssVar('--accent'), cssVar('--lime')],
+            'circle-stroke-width': 2,
+            'circle-stroke-color': cssVar('--surface'),
+          },
+        });
+        m.addLayer({
           id: 'labels',
           type: 'symbol',
           source: 'stations',
@@ -197,15 +229,39 @@ export function RouteDuel({
         const id = e.features?.[0]?.properties?.id;
         if (id) pick(String(id));
       });
-      m.on('click', 'tops', (e) => {
+      m.on('click', 'tops-hit', (e) => {
         const p = e.features?.[0]?.properties;
         if (p?.from && p?.to && !m.queryRenderedFeatures(e.point, { layers: ['stations'] }).length) {
           setFrom(String(p.from));
           setTo(String(p.to));
         }
       });
-      m.on('mouseenter', 'tops', () => (m.getCanvas().style.cursor = 'pointer'));
-      m.on('mouseleave', 'tops', () => (m.getCanvas().style.cursor = ''));
+      popup.current = new ml.Popup({ closeButton: false, closeOnClick: false, offset: 12, className: 'pm-popup' });
+      let hovered = '';
+      m.on('mousemove', 'tops-hit', (e) => {
+        const p = e.features?.[0]?.properties;
+        if (!p?.from || !p?.to) return;
+        m.getCanvas().style.cursor = 'pointer';
+        const pair = { fromId: String(p.from), toId: String(p.to) };
+        popup.current?.setLngLat(e.lngLat);
+        if (pairKey(pair) === hovered) return;
+        hovered = pairKey(pair);
+        const riders = tops.filter((t) => pairKey(t) === hovered);
+        const coords = coordsFor(byId, pair, pathsRef.current);
+        (m.getSource('hover') as GeoJSONSource | undefined)?.setData(
+          hoverData(
+            coords,
+            riders.some((r) => r.isYou),
+          ),
+        );
+        popup.current?.setDOMContent(hoverCard(byId, pair, riders)).addTo(m);
+      });
+      m.on('mouseleave', 'tops-hit', () => {
+        m.getCanvas().style.cursor = '';
+        hovered = '';
+        (m.getSource('hover') as GeoJSONSource | undefined)?.setData(EMPTY);
+        popup.current?.remove();
+      });
       m.on('mouseenter', 'stations', () => (m.getCanvas().style.cursor = 'pointer'));
       m.on('mouseleave', 'stations', () => (m.getCanvas().style.cursor = ''));
       onScheme = () => m.setStyle(style());
@@ -233,9 +289,15 @@ export function RouteDuel({
   useEffect(() => {
     showTopsRef.current = showTops;
     pathsRef.current = paths;
+    // Not isStyleLoaded(): it is false while tiles load. Before the layers exist, addLayers reads the refs.
     const m = map.current;
-    if (!m?.isStyleLoaded()) return;
-    if (m.getLayer('tops')) m.setLayoutProperty('tops', 'visibility', showTops ? 'visible' : 'none');
+    if (!m?.getSource('tops')) return;
+    for (const id of ['tops', 'tops-hit'])
+      if (m.getLayer(id)) m.setLayoutProperty(id, 'visibility', showTops ? 'visible' : 'none');
+    if (!showTops) {
+      (m.getSource('hover') as GeoJSONSource | undefined)?.setData(EMPTY);
+      popup.current?.remove();
+    }
     (m.getSource('tops') as GeoJSONSource | undefined)?.setData(topLines(byId, tops, paths));
     (m.getSource('route') as GeoJSONSource | undefined)?.setData(line(byId, sel.current, paths));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -475,6 +537,41 @@ function geojson(stations: StationPoint[], sel: { from: string | null; to: strin
       },
     })),
   };
+}
+
+const EMPTY = { type: 'FeatureCollection' as const, features: [] };
+
+function hoverData(coords: Coords | null, you: boolean) {
+  if (!coords) return EMPTY;
+  const pt = (c: [number, number], end: string) => ({
+    type: 'Feature' as const,
+    geometry: { type: 'Point' as const, coordinates: c },
+    properties: { end },
+  });
+  return {
+    type: 'FeatureCollection' as const,
+    features: [
+      { type: 'Feature' as const, geometry: { type: 'LineString' as const, coordinates: coords }, properties: { you } },
+      pt(coords[0], 'from'),
+      pt(coords[coords.length - 1], 'to'),
+    ],
+  };
+}
+
+/** Popup for a hovered top route: the route, then whose top route it is. */
+function hoverCard(byId: Map<string, StationPoint>, pair: Pair, riders: TopRoute[]) {
+  const el = document.createElement('div');
+  const route = document.createElement('p');
+  route.className = 'font-bold';
+  route.textContent = `${stationShort(byId.get(pair.fromId)?.name ?? '')} → ${stationShort(byId.get(pair.toId)?.name ?? '')}`;
+  el.append(route);
+  for (const r of riders) {
+    const p = document.createElement('p');
+    p.className = r.isYou ? 'text-sm text-gold' : 'text-sm text-muted';
+    p.textContent = `${r.isYou ? `${r.nickname} (you)` : r.nickname} · ${r.rides} rides`;
+    el.append(p);
+  }
+  return el;
 }
 
 function coordsFor(byId: Map<string, StationPoint>, p: Pair, paths: Record<string, Coords>): Coords | null {

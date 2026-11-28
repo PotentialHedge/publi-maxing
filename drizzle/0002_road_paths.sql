@@ -1,7 +1,7 @@
 CREATE TABLE "road_paths" (
 	"from_id" text NOT NULL,
 	"to_id" text NOT NULL,
-	"coords" jsonb NOT NULL,
+	"polyline" text NOT NULL,
 	"distance_m" integer NOT NULL,
 	"duration_s" integer NOT NULL,
 	"fetched_at" timestamp with time zone DEFAULT now() NOT NULL

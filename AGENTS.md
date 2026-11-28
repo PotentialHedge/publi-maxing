@@ -8,6 +8,10 @@
   `show_on_routes`. Never show the time of day of a ride, the weekday/hour heatmap, top stations, or
   a rider's top routes to anyone but the rider.
 - The disclaimer banner (`src/components/Disclaimer.tsx`) stays on every page.
+- Map road paths: `road_paths` holds the bike route for every ordered pair of Zürich stations
+  (~86k rows, ~30 MB). Fill it with our own OSRM (`scripts/osrm-prepare.sh`, the `osrm` service
+  in the dev compose, then `OSRM_URL=… npm run paths:precompute`), never the public router.
+  Re-run after a station refresh; missing pairs are fetched once on demand.
 - Migrations run as their own step (`npm run db:migrate`), never at app start.
 - Design: the "evil twin" of the PubliBike app. Tokens are in `src/app/globals.css`, and
   primitives (Radix-based) are in `src/components/ui/`. Use them rather than one-off styles.

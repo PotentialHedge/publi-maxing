@@ -1,0 +1,71 @@
+/**
+ * Fills `road_paths` with the bike route between every ordered pair of Zürich stations,
+ * so the map never routes on the fly. Skips pairs that are already cached, so it can be
+ * re-run after a station refresh.
+ *
+ * Needs our own OSRM bike router (never the public one: bulk use breaks its policy):
+ *   ./scripts/osrm-prepare.sh
+ *   docker compose -f docker-compose.dev.yml --profile routing up -d osrm
+ *   OSRM_URL=http://127.0.0.1:55500 npm run paths:precompute -- [concurrency=8]
+ */
+import 'dotenv/config';
+import { eq } from 'drizzle-orm';
+import { db, pool, schema } from '@/db';
+import { osrmRoute, PUBLIC_ROUTER, type RoadPath } from '@/server/roads';
+import { ZURICH_REGION } from '@/server/stations';
+
+async function main() {
+  const base = process.env.OSRM_URL;
+  if (!base) throw new Error('set OSRM_URL to our own OSRM bike router (see the header of this script)');
+  if (base.startsWith(PUBLIC_ROUTER)) throw new Error('refusing to bulk-route against the public router');
+  const conc = Number(process.argv[2] ?? 8);
+
+  const st = await db()
+    .select({ id: schema.stations.id, lat: schema.stations.lat, lon: schema.stations.lon })
+    .from(schema.stations)
+    .where(eq(schema.stations.regionId, ZURICH_REGION));
+  const have = new Set(
+    (await db().select({ f: schema.roadPaths.fromId, t: schema.roadPaths.toId }).from(schema.roadPaths)).map(
+      (r) => `${r.f}>${r.t}`,
+    ),
+  );
+  const todo = st.flatMap((a) => st.filter((b) => b.id !== a.id && !have.has(`${a.id}>${b.id}`)).map((b) => [a, b]));
+  console.log(`${st.length} stations, ${have.size} pairs cached, ${todo.length} to route`);
+
+  const batch: (RoadPath & { fromId: string; toId: string })[] = [];
+  const flush = async () => {
+    if (!batch.length) return;
+    await db().insert(schema.roadPaths).values(batch.splice(0)).onConflictDoNothing();
+  };
+  let done = 0;
+  let failed = 0;
+  let next = 0;
+  const t0 = Date.now();
+  await Promise.all(
+    Array.from({ length: conc }, async () => {
+      while (next < todo.length) {
+        const [a, b] = todo[next++];
+        const p = await osrmRoute(base, a, b, 30_000).catch(() => null);
+        if (p) batch.push({ fromId: a.id, toId: b.id, ...p });
+        else failed++;
+        if (batch.length >= 500) await flush();
+        if (++done % 5000 === 0)
+          console.log(`${done}/${todo.length} (${Math.round((Date.now() - t0) / 1000)} s, ${failed} failed)`);
+      }
+    }),
+  );
+  await flush();
+  const [{ n }] = (
+    await pool().query<{ n: number }>(
+      `select count(*)::int as n from road_paths p join stations a on a.id = p.from_id where a.region_id = $1`,
+      [ZURICH_REGION],
+    )
+  ).rows;
+  console.log(`done: ${n} Zürich pairs cached, ${failed} without a route, ${Math.round((Date.now() - t0) / 1000)} s`);
+  await pool().end();
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

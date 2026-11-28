@@ -169,3 +169,15 @@ body {
 .maplibregl-ctrl-attrib a {
   color: var(--muted) !important;
 }
+
+/* MapLibre popups in the twin's colours (the hover card on /map). */
+.pm-popup .maplibregl-popup-content {
+  background: var(--surface);
+  color: var(--ink);
+  border-radius: 1rem;
+  padding: 0.6rem 0.8rem;
+  box-shadow: 0 0 0 1px var(--line);
+}
+.pm-popup .maplibregl-popup-tip {
+  display: none;
+}

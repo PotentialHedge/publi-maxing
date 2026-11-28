@@ -1,5 +1,5 @@
 {
-  "id": "52e635ef-d8a1-4e24-9f35-60852c3cef79",
+  "id": "ffacdd3b-0ab6-4e46-ba58-db125c6da989",
   "prevId": "b92a20b9-b659-44c5-b122-d0d4d0d47dae",
   "version": "7",
   "dialect": "postgresql",
@@ -550,9 +550,9 @@
           "primaryKey": false,
           "notNull": true
         },
-        "coords": {
-          "name": "coords",
-          "type": "jsonb",
+        "polyline": {
+          "name": "polyline",
+          "type": "text",
           "primaryKey": false,
           "notNull": true
         },

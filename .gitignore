@@ -9,3 +9,6 @@ next-env.d.ts
 coverage
 /private
 public/maplibre
+
+# Local OSRM router data (scripts/osrm-prepare.sh)
+/osrm-data/

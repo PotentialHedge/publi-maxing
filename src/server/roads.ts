@@ -1,21 +1,47 @@
 /**
- * Bike routes on the road network between two stations, from the public FOSSGIS OSRM
- * bike router. Each pair is fetched once and cached in `road_paths`. Calls are serialised
- * and spaced out to respect the router's usage policy.
+ * Bike routes on the road network between two stations. Every Zürich pair is meant to be
+ * precomputed into `road_paths` (scripts/precompute-paths.ts, against our own OSRM). A pair
+ * that is missing (a new station) is fetched once on demand and cached.
+ *
+ * On-demand calls go to OSRM_URL when it is set, else to the public FOSSGIS bike router,
+ * serialised and spaced out to respect its usage policy. Bulk runs never use the public one.
  */
 import { and, eq, inArray } from 'drizzle-orm';
 import { db, schema } from '@/db';
+import { encodePolyline, simplify, type LonLat } from '@/lib/polyline';
 import { ZURICH_REGION } from './stations';
 
-const ROUTER = 'https://routing.openstreetmap.de/routed-bike/route/v1/driving';
+export const PUBLIC_ROUTER = 'https://routing.openstreetmap.de/routed-bike';
 const GAP_MS = 1100;
 
-export type RoadPath = { coords: [number, number][]; distanceM: number; durationS: number };
+export type RoadPath = { polyline: string; distanceM: number; durationS: number };
+type Pt = { lat: number; lon: number };
+
+/** One route from an OSRM server (base URL without /route/v1). */
+export async function osrmRoute(base: string, a: Pt, b: Pt, timeoutMs = 15_000): Promise<RoadPath | null> {
+  const res = await fetch(
+    `${base}/route/v1/driving/${a.lon},${a.lat};${b.lon},${b.lat}?overview=full&geometries=geojson`,
+    {
+      headers: { 'User-Agent': 'publimaxxing (https://publi.potentialhedge.com)' },
+      signal: AbortSignal.timeout(timeoutMs),
+    },
+  );
+  if (!res.ok) return null;
+  const d = (await res.json()) as {
+    code: string;
+    routes?: { distance: number; duration: number; geometry: { coordinates: LonLat[] } }[];
+  };
+  const r = d.code === 'Ok' ? d.routes?.[0] : undefined;
+  if (!r) return null;
+  return {
+    polyline: encodePolyline(simplify(r.geometry.coordinates)),
+    distanceM: Math.round(r.distance),
+    durationS: Math.round(r.duration),
+  };
+}
 
 let queue: Promise<unknown> = Promise.resolve();
 let last = 0;
-const inflight = new Map<string, Promise<RoadPath | null>>();
-
 function throttled<T>(fn: () => Promise<T>): Promise<T> {
   const run = queue.then(async () => {
     const wait = last + GAP_MS - Date.now();
@@ -27,28 +53,13 @@ function throttled<T>(fn: () => Promise<T>): Promise<T> {
   return run;
 }
 
-async function fetchRoute(a: { lat: number; lon: number }, b: { lat: number; lon: number }) {
-  const res = await fetch(`${ROUTER}/${a.lon},${a.lat};${b.lon},${b.lat}?overview=full&geometries=geojson`, {
-    headers: { 'User-Agent': 'publimaxxing (https://publi.potentialhedge.com)' },
-    signal: AbortSignal.timeout(15_000),
-  });
-  if (!res.ok) return null;
-  const d = (await res.json()) as {
-    code: string;
-    routes?: { distance: number; duration: number; geometry: { coordinates: [number, number][] } }[];
-  };
-  const r = d.code === 'Ok' ? d.routes?.[0] : undefined;
-  if (!r) return null;
-  // ~1 m precision is plenty and keeps the cache small.
-  const coords = r.geometry.coordinates.map(([x, y]) => [+x.toFixed(5), +y.toFixed(5)] as [number, number]);
-  return { coords, distanceM: Math.round(r.distance), durationS: Math.round(r.duration) };
-}
+const inflight = new Map<string, Promise<RoadPath | null>>();
 
-/** The cached or freshly fetched road path between two Zürich stations, or null. */
+/** The cached road path between two Zürich stations, fetched once if missing. Null if there is none. */
 export async function roadPath(fromId: string, toId: string): Promise<RoadPath | null> {
   const t = schema.roadPaths;
   const [hit] = await db()
-    .select({ coords: t.coords, distanceM: t.distanceM, durationS: t.durationS })
+    .select({ polyline: t.polyline, distanceM: t.distanceM, durationS: t.durationS })
     .from(t)
     .where(and(eq(t.fromId, fromId), eq(t.toId, toId)))
     .limit(1);
@@ -57,14 +68,16 @@ export async function roadPath(fromId: string, toId: string): Promise<RoadPath |
   const pending = inflight.get(key);
   if (pending) return pending;
   const p = (async () => {
+    if (fromId === toId) return null;
     const st = await db()
       .select({ id: schema.stations.id, lat: schema.stations.lat, lon: schema.stations.lon })
       .from(schema.stations)
       .where(and(eq(schema.stations.regionId, ZURICH_REGION), inArray(schema.stations.id, [fromId, toId])));
     const a = st.find((s) => s.id === fromId);
     const b = st.find((s) => s.id === toId);
-    if (!a || !b || fromId === toId) return null;
-    const path = await throttled(() => fetchRoute(a, b)).catch(() => null);
+    if (!a || !b) return null;
+    const own = process.env.OSRM_URL;
+    const path = await (own ? osrmRoute(own, a, b) : throttled(() => osrmRoute(PUBLIC_ROUTER, a, b))).catch(() => null);
     if (path)
       await db()
         .insert(t)

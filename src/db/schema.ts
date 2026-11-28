@@ -137,13 +137,17 @@ export const importRuns = pgTable(
   (t) => [index('import_runs_rider').on(t.riderId)],
 );
 
-/** Cached bike routes on the road network between two stations (from the OSRM bike router). */
+/**
+ * Bike routes on the road network between two stations, from an OSRM bike router.
+ * Precomputed for every Zürich pair by scripts/precompute-paths.ts; filled on demand otherwise.
+ */
 export const roadPaths = pgTable(
   'road_paths',
   {
     fromId: text('from_id').notNull(),
     toId: text('to_id').notNull(),
-    coords: jsonb('coords').$type<[number, number][]>().notNull(),
+    /** Encoded polyline, precision 5 (src/lib/polyline.ts), simplified to 3 m. */
+    polyline: text('polyline').notNull(),
     distanceM: integer('distance_m').notNull(),
     durationS: integer('duration_s').notNull(),
     fetchedAt: timestamp('fetched_at', { withTimezone: true }).notNull().defaultNow(),
