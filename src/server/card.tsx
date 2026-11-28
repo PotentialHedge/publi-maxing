@@ -87,7 +87,11 @@ function Tile({ label, value, gold }: { label: string; value: string; gold?: boo
       }}
     >
       <span style={{ fontSize: 24, color: C.muted }}>{label}</span>
-      <span style={{ fontSize: 46, fontWeight: 700, lineHeight: 1.1, whiteSpace: 'nowrap', color: gold ? C.gold : C.ink }}>{value}</span>
+      <span
+        style={{ fontSize: 46, fontWeight: 700, lineHeight: 1.1, whiteSpace: 'nowrap', color: gold ? C.gold : C.ink }}
+      >
+        {value}
+      </span>
     </div>
   );
 }
