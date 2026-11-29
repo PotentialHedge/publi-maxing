@@ -58,7 +58,9 @@ direction that would be a phone's upload.
 ## What the browser version needs
 
 - `crates/wasm` from the tlsn repo. npm has `tlsn-wasm` up to alpha.15, not the beta yet,
-  so for beta.1 we'd build it ourselves: nightly Rust,
+  so we build beta.1 ourselves in CI (`.github/workflows/tlsn-wasm.yml`, pinned nightly and
+  wasm-pack; the package is a workflow artifact). Result: `tlsn_wasm_bg.wasm` is 12.6 MB,
+  3.4 MB gzipped, 2.4 MB brotli, so load it only for riders who opted in. It needs nightly Rust,
   `wasm-pack` ≥ 0.14, threads via `SharedArrayBuffer`. That means the page running it must
   be **cross-origin isolated** (`Cross-Origin-Opener-Policy: same-origin`,
   `Cross-Origin-Embedder-Policy: require-corp`). Doing that site-wide could break map
