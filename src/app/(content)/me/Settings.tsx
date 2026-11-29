@@ -30,10 +30,11 @@ export function MeActions() {
     const s = syncState();
     if (!s) return router.push('/login?again=1');
     setFetching('Proving your new rides…');
-    const r = await proveHistory(s.token, { pagesPerProof: 1, maxProofs: 5 });
+    const r = await proveHistory(s.token, { firstPages: 1, pagesPerProof: 5, maxProofs: 10 });
     if (r.ok) {
-      markSynced();
-      setFetching(r.added ? `${r.added} new rides.` : 'No new rides.');
+      markSynced(r.more ? 10 * 60_000 : undefined);
+      const n = r.added ? `${r.added} new rides.` : 'No new rides.';
+      setFetching(r.more ? `${n} There are more; they come in on your next visits.` : n);
       router.refresh();
     } else if (r.error === 'expired') {
       forgetSync();

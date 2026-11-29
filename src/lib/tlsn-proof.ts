@@ -5,7 +5,9 @@
  * The browser talks TLS to velospot.info itself, through our verifier service, which
  * only relays the encrypted bytes (proxy mode). Afterwards it proves what PubliBike
  * answered and reveals everything except the `AuthenticationToken` header, so our
- * server can trust the rides without ever seeing the token. The verifier hands the
+ * server can trust the rides without ever seeing the token. It also commits to a blinded
+ * hash of each hidden token, one blinder for all, so the verifier can tell that every
+ * request used the same login (and the rides belong to the user id) without learning it. The verifier hands the
  * proven user id and rides to the app and sends the app's answer back on the same socket.
  *
  * Read-only: only `getUserDetails` and `getUserRideHistory` (the verifier refuses
@@ -32,14 +34,18 @@ type TlsnProver = {
   setup(io: IoChannel): Promise<void>;
   send_requests(r: { requests: unknown[] }): Promise<{ responses: { status: number }[] }>;
   transcript(): { sent: number[]; recv: number[] };
-  reveal(r: {
-    sent: { start: number; end: number }[];
-    recv: { start: number; end: number }[];
-    server_identity: boolean;
-  }): Promise<unknown>;
+  reveal(
+    r: {
+      sent: { start: number; end: number }[];
+      recv: { start: number; end: number }[];
+      server_identity: boolean;
+    },
+    commit?: { sent: CommitRange[]; recv: CommitRange[] },
+  ): Promise<unknown>;
   finish(): Promise<void>;
   free(): void;
 };
+type CommitRange = { start: number; end: number; algorithm: 'SHA256' };
 type IoChannel = {
   read(): Promise<Uint8Array | null>;
   write(data: Uint8Array): Promise<void>;
@@ -51,7 +57,9 @@ let loading: Promise<TlsnModule> | null = null;
 
 function load(): Promise<TlsnModule> {
   loading ??= (async () => {
-    const mod = (await import(/* webpackIgnore: true */ `${self.location.origin}/tlsn/${pin.tag}/tlsn_wasm.js`)) as TlsnModule;
+    const mod = (await import(
+      /* webpackIgnore: true */ `${self.location.origin}/tlsn/${pin.tag}/tlsn_wasm.js`
+    )) as TlsnModule;
     await mod.default();
     const threads = Math.max(2, Math.min(navigator.hardwareConcurrency || 4, 8));
     await mod.initialize({ level: 'Warn', crate_filters: undefined, span_events: undefined }, threads);
@@ -144,18 +152,40 @@ function request(path: string, token: string, last: boolean) {
   };
 }
 
-/** `0..len` minus every occurrence of `needle`. */
-export function revealAllBut(hay: number[], needle: number[]): { start: number; end: number }[] {
-  const out: { start: number; end: number }[] = [];
-  let at = 0;
+type Range = { start: number; end: number };
+
+/** Every occurrence of `needle` in `hay`, not overlapping. */
+export function findAll(hay: number[], needle: number[]): Range[] {
+  if (needle.length === 0) throw new Error('empty needle');
+  const out: Range[] = [];
   outer: for (let i = 0; i + needle.length <= hay.length; i++) {
     for (let j = 0; j < needle.length; j++) if (hay[i + j] !== needle[j]) continue outer;
-    if (i > at) out.push({ start: at, end: i });
-    at = i + needle.length;
-    i = at - 1;
+    out.push({ start: i, end: i + needle.length });
+    i += needle.length - 1;
   }
-  if (at < hay.length) out.push({ start: at, end: hay.length });
   return out;
+}
+
+/** `0..len` minus the (sorted, disjoint) `hidden` ranges. */
+export function complement(len: number, hidden: Range[]): Range[] {
+  const out: Range[] = [];
+  let at = 0;
+  for (const h of hidden) {
+    if (h.start > at) out.push({ start: at, end: h.start });
+    at = h.end;
+  }
+  if (at < len) out.push({ start: at, end: len });
+  return out;
+}
+
+/** `0..len` minus every occurrence of `needle`. */
+export function revealAllBut(hay: number[], needle: number[]): Range[] {
+  return complement(hay.length, findAll(hay, needle));
+}
+
+/** What a velospot token looks like (40 characters today); the verifier allows 20 to 60. */
+export function plausibleToken(token: string): boolean {
+  return /^[A-Za-z0-9._~+/=-]{20,60}$/.test(token);
 }
 
 /**
@@ -164,6 +194,8 @@ export function revealAllBut(hay: number[], needle: number[]): { start: number; 
  */
 export async function runProof(token: string, offset: number, pages: number, url: string): Promise<Answer> {
   if (!self.crossOriginIsolated) return { ok: false, error: 'unsupported' };
+  // Anything else could not be a header value we may hide; PubliBike would refuse it anyway.
+  if (!plausibleToken(token)) return { ok: false, error: 'expired' };
   let ws: WebSocket | null = null;
   let prover: TlsnProver | null = null;
   try {
@@ -200,11 +232,11 @@ export async function runProof(token: string, offset: number, pages: number, url
       );
     await prover.send_requests({ requests });
     const t = prover.transcript();
-    await prover.reveal({
-      sent: revealAllBut(t.sent, bytes(token)),
-      recv: [{ start: 0, end: t.recv.length }],
-      server_identity: true,
-    });
+    const hidden = findAll(t.sent, bytes(token));
+    await prover.reveal(
+      { sent: complement(t.sent.length, hidden), recv: [{ start: 0, end: t.recv.length }], server_identity: true },
+      { sent: hidden.map((h) => ({ ...h, algorithm: 'SHA256' as const })), recv: [] },
+    );
     await prover.finish();
     return JSON.parse(await io.answer) as Answer;
   } catch (e) {

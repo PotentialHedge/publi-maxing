@@ -11,7 +11,7 @@
 mod check;
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     net::SocketAddr,
     pin::Pin,
     sync::{Arc, Mutex},
@@ -44,19 +44,25 @@ use tlsn::{
     Session,
     config::verifier::VerifierConfig,
     connection::ServerName,
+    transcript::{Direction, TranscriptCommitment},
     verifier::{VerifierCommitStart, VerifierOutput},
     webpki::RootCertStore,
 };
 
 use check::{HOST, Reject};
 
-/// How long one proof may take, end to end.
+/// How long one proof may take, and (a little more) how long a WebSocket may stay open.
 const SESSION_TIMEOUT: Duration = Duration::from_secs(180);
+const SOCKET_TIMEOUT: Duration = Duration::from_secs(200);
 /// Most bytes we relay to velospot (requests) and back (responses) per session.
 const MAX_TO_SERVER: u64 = 16 * 1024;
 const MAX_FROM_SERVER: u64 = 2 * 1024 * 1024;
-/// Proofs per client IP per hour.
-const PER_IP_PER_HOUR: usize = 30;
+/// Proofs per client IP per hour. A first import of a long history takes one proof per
+/// 500 rides, and a daily sync one or two.
+const PER_IP_PER_HOUR: usize = 60;
+const HOUR: Duration = Duration::from_secs(3600);
+/// How many IPs we remember for the hourly limit before dropping the oldest.
+const MAX_TRACKED_IPS: usize = 20_000;
 
 #[derive(Clone)]
 struct AppState {
@@ -65,6 +71,8 @@ struct AppState {
     secret: Arc<String>,
     slots: Arc<Semaphore>,
     hits: Arc<Mutex<HashMap<String, Vec<Instant>>>>,
+    /// IPs with a proof running right now: one at a time each.
+    busy_ips: Arc<Mutex<HashSet<String>>>,
     http: reqwest::Client,
 }
 
@@ -94,6 +102,7 @@ async fn main() -> Result<()> {
                 .unwrap_or(4),
         )),
         hits: Arc::default(),
+        busy_ips: Arc::default(),
         http: reqwest::Client::builder()
             .timeout(Duration::from_secs(60))
             .build()?,
@@ -132,34 +141,83 @@ async fn upgrade(
     if !st.allowed_origins.iter().any(|o| o == origin) {
         return (StatusCode::FORBIDDEN, "bad origin").into_response();
     }
-    // Behind Cloudflare and Traefik; the peer address is the proxy's.
-    let ip = headers
-        .get("cf-connecting-ip")
-        .or_else(|| headers.get("x-forwarded-for"))
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.split(',').next())
-        .map(|v| v.trim().to_string())
-        .unwrap_or_else(|| peer.ip().to_string());
+    let ip = client_ip(&headers, peer);
     if rate_limited(&st, &ip) {
         return (StatusCode::TOO_MANY_REQUESTS, "too many proofs").into_response();
     }
+    let Some(guard) = IpGuard::take(&st, ip) else {
+        return (StatusCode::TOO_MANY_REQUESTS, "one proof at a time").into_response();
+    };
     ws.max_message_size(4 << 20)
-        .on_upgrade(move |socket| serve(socket, st))
+        .on_upgrade(move |socket| async move {
+            let _guard = guard;
+            // However the session goes, the socket and its tasks are gone after this.
+            let _ = tokio::time::timeout(SOCKET_TIMEOUT, serve(socket, st)).await;
+        })
+}
+
+/// Who is asking, for the limits. In production we run behind Cloudflare and then Traefik
+/// (only reachable from Cloudflare), so `CF-Connecting-IP` is the client: Cloudflare sets
+/// it and drops a client's own. Without it, the last `X-Forwarded-For` entry is the one
+/// our own proxy added; earlier entries are whatever the client sent.
+fn client_ip(headers: &HeaderMap, peer: SocketAddr) -> String {
+    let header = |k: &str| headers.get(k).and_then(|v| v.to_str().ok());
+    header("cf-connecting-ip")
+        .or_else(|| header("x-forwarded-for").and_then(|v| v.rsplit(',').next()))
+        .map(|v| v.trim().to_string())
+        .filter(|v| !v.is_empty())
+        .unwrap_or_else(|| peer.ip().to_string())
 }
 
 fn rate_limited(st: &AppState, ip: &str) -> bool {
     let mut hits = st.hits.lock().unwrap();
-    if hits.len() > 10_000 {
-        hits.clear();
-    }
     let now = Instant::now();
+    if hits.len() >= MAX_TRACKED_IPS && !hits.contains_key(ip) {
+        // Forget what is older than an hour; if that frees nothing, the IP seen least
+        // recently. Never everyone at once, which would lift every limit.
+        hits.retain(|_, v| v.last().is_some_and(|t| now.duration_since(*t) < HOUR));
+        if hits.len() >= MAX_TRACKED_IPS {
+            let oldest = hits
+                .iter()
+                .min_by_key(|(_, v)| v.last().copied())
+                .map(|(k, _)| k.clone());
+            if let Some(k) = oldest {
+                hits.remove(&k);
+            }
+        }
+    }
     let v = hits.entry(ip.to_string()).or_default();
-    v.retain(|t| now.duration_since(*t) < Duration::from_secs(3600));
+    v.retain(|t| now.duration_since(*t) < HOUR);
     if v.len() >= PER_IP_PER_HOUR {
         return true;
     }
     v.push(now);
     false
+}
+
+/// Marks an IP as having a proof running, until dropped.
+struct IpGuard {
+    ip: String,
+    set: Arc<Mutex<HashSet<String>>>,
+}
+
+impl IpGuard {
+    fn take(st: &AppState, ip: String) -> Option<Self> {
+        st.busy_ips
+            .lock()
+            .unwrap()
+            .insert(ip.clone())
+            .then(|| IpGuard {
+                ip,
+                set: st.busy_ips.clone(),
+            })
+    }
+}
+
+impl Drop for IpGuard {
+    fn drop(&mut self) {
+        self.set.lock().unwrap().remove(&self.ip);
+    }
 }
 
 /// Bridges the WebSocket to the TLSNotary session: binary frames carry the protocol,
@@ -180,7 +238,7 @@ async fn serve(socket: WebSocket, st: AppState) {
     let (mut from_ws, mut to_ws) = tokio::io::split(bridge);
     let (text_tx, mut text_rx) = mpsc::channel::<String>(1);
 
-    let inbound = tokio::spawn(async move {
+    let inbound = AbortOnDrop(tokio::spawn(async move {
         while let Some(Ok(msg)) = stream.next().await {
             match msg {
                 Message::Binary(b) => {
@@ -193,8 +251,8 @@ async fn serve(socket: WebSocket, st: AppState) {
             }
         }
         let _ = to_ws.shutdown().await;
-    });
-    let outbound = tokio::spawn(async move {
+    }));
+    let mut outbound = AbortOnDrop(tokio::spawn(async move {
         let mut buf = vec![0u8; 64 * 1024];
         loop {
             tokio::select! {
@@ -221,7 +279,7 @@ async fn serve(socket: WebSocket, st: AppState) {
             }
         }
         let _ = sink.close().await;
-    });
+    }));
 
     let started = Instant::now();
     let answer =
@@ -239,8 +297,18 @@ async fn serve(socket: WebSocket, st: AppState) {
         "session done"
     );
     let _ = text_tx.send(answer.to_string()).await;
-    let _ = outbound.await;
-    inbound.abort();
+    // Hand the answer over; `upgrade`'s SOCKET_TIMEOUT bounds a browser that won't read.
+    let _ = (&mut outbound.0).await;
+    drop(inbound);
+}
+
+/// A spawned task that is cancelled when this is dropped (also when `serve` times out).
+struct AbortOnDrop(tokio::task::JoinHandle<()>);
+
+impl Drop for AbortOnDrop {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
 }
 
 async fn prove_and_hand_over(io: tokio::io::DuplexStream, st: &AppState) -> Result<Value> {
@@ -317,6 +385,7 @@ async fn verify(io: tokio::io::DuplexStream) -> Result<Result<check::Proven, Rej
         VerifierOutput {
             server_name,
             transcript,
+            transcript_commitments,
             ..
         },
         verifier,
@@ -334,7 +403,28 @@ async fn verify(io: tokio::io::DuplexStream) -> Result<Result<check::Proven, Rej
     let recv = t.received_unsafe(t.len_received())?;
     let sent_authed: Vec<_> = t.sent_authed().iter().collect();
     let recv_authed: Vec<_> = t.received_authed().iter().collect();
-    Ok(check::check(&sent, &sent_authed, &recv, &recv_authed))
+    // Hash commitments to one sent range each (the hidden tokens); anything else is ignored,
+    // so a hidden range without one is rejected by the check.
+    let sent_hashes: Vec<_> = transcript_commitments
+        .into_iter()
+        .filter_map(|c| match c {
+            TranscriptCommitment::Hash(h) if h.direction == Direction::Sent => {
+                let mut ranges = h.idx.iter();
+                match (ranges.next(), ranges.next()) {
+                    (Some(r), None) => Some((r, h.hash)),
+                    _ => None,
+                }
+            }
+            _ => None,
+        })
+        .collect();
+    Ok(check::check(
+        &sent,
+        &sent_authed,
+        &sent_hashes,
+        &recv,
+        &recv_authed,
+    ))
 }
 
 /// Our TCP connection to velospot, with a cap on how much we relay each way.

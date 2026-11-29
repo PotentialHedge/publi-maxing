@@ -57,34 +57,58 @@ export function proveRides(token: string, offset: number, pages: number): Promis
   });
 }
 
+export type HistoryResult =
+  | {
+      ok: true;
+      ticket: string;
+      known: boolean;
+      added: number;
+      /** Not caught up yet: prove again from `nextOffset` (a later proof failed, or `maxProofs`). */
+      more: boolean;
+      nextOffset: number;
+      /** Their whole history is on our side. */
+      complete: boolean;
+    }
+  | { ok: false; error: ProofError };
+
 /**
  * Proves pages until the server says it has caught up (or `maxProofs`). The first proof
- * also logs the browser in: its ticket comes back in `ticket`.
+ * (`firstPages` pages, default `pagesPerProof`) also logs the browser in: its ticket
+ * comes back in `ticket`.
  */
 export async function proveHistory(
   token: string,
-  opts: { pagesPerProof: number; maxProofs: number; startOffset?: number; onProgress?: (added: number) => void },
-): Promise<
-  | { ok: true; ticket: string; known: boolean; added: number; more: boolean; nextOffset: number }
-  | { ok: false; error: ProofError }
-> {
+  opts: {
+    pagesPerProof: number;
+    maxProofs: number;
+    firstPages?: number;
+    startOffset?: number;
+    onProgress?: (added: number) => void;
+  },
+): Promise<HistoryResult> {
   let offset = opts.startOffset ?? 0;
   let added = 0;
   let ticket = '';
   let known = false;
   let more = false;
+  let complete = false;
   for (let i = 0; i < opts.maxProofs; i++) {
-    const a = await proveRides(token, offset, opts.pagesPerProof);
-    if (!a.ok) return i === 0 ? a : { ok: true, ticket, known, added, more, nextOffset: offset };
+    const a = await proveRides(token, offset, i === 0 ? (opts.firstPages ?? opts.pagesPerProof) : opts.pagesPerProof);
+    if (!a.ok) {
+      if (i === 0) return a;
+      more = true;
+      break;
+    }
     ticket ||= a.result.ticket;
     known = a.result.known;
     added += a.result.added;
+    complete = a.result.complete;
     more = a.result.known && a.result.more;
     opts.onProgress?.(added);
     if (!more) break;
     offset = a.result.nextOffset;
   }
-  return { ok: true, ticket, known, added, more, nextOffset: offset };
+  return { ok: true, ticket, known, added, more, nextOffset: offset, complete };
 }
 
 export function proofErrorText(e: ProofError): string {

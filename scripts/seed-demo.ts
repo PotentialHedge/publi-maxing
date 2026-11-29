@@ -70,7 +70,10 @@ async function main() {
       });
     }
     const added = await storeRides(id, rides, st);
-    await db().update(schema.riders).set({ lastImportAt: new Date() }).where(eq(schema.riders.id, id));
+    await db()
+      .update(schema.riders)
+      .set({ lastImportAt: new Date(), historyResumeAt: null })
+      .where(eq(schema.riders.id, id));
     console.log(`${nickname}: ${added} rides`);
   }
 }

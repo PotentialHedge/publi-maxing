@@ -26,6 +26,11 @@ export default async function MePage({ searchParams }: { searchParams: Promise<{
           The import from PubliBike failed{sp.why ? `: ${sp.why.slice(0, 200)}` : '.'} Use “Fetch new rides” to log in
           again and retry.
         </p>
+      ) : rider.lastImportAt && rider.historyResumeAt !== null ? (
+        <p role="status" className="rounded-card bg-surface-2 px-5 py-3">
+          Your older rides are still coming in. The rest arrive on your next visits (with daily sync on), or use “Fetch
+          new rides”.
+        </p>
       ) : null}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>

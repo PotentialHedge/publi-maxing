@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { revealAllBut } from '@/lib/tlsn-proof';
+import { findAll, plausibleToken, revealAllBut } from '@/lib/tlsn-proof';
 import { openTicket, signTicket } from '@/server/crypto';
+import { nextStep } from '@/server/importer';
 import { ProvenSchema } from '@/server/tlsn';
 
 beforeAll(() => {
@@ -20,6 +21,24 @@ describe('revealAllBut', () => {
   });
   it('reveals everything when the token is absent', () => {
     expect(revealAllBut(b('abc'), b('x'))).toEqual([{ start: 0, end: 3 }]);
+  });
+  it('finds each copy once, for the commitments', () => {
+    expect(findAll(b('aTOKbTOKTOK'), b('TOK'))).toEqual([
+      { start: 1, end: 4 },
+      { start: 5, end: 8 },
+      { start: 8, end: 11 },
+    ]);
+    expect(() => findAll(b('abc'), [])).toThrow();
+  });
+});
+
+describe('plausibleToken', () => {
+  it('accepts a velospot-like token and refuses what could hide a header', () => {
+    expect(plausibleToken('0123456789abcdef0123456789abcdef01234567')).toBe(true);
+    expect(plausibleToken('')).toBe(false);
+    expect(plausibleToken('short')).toBe(false);
+    expect(plausibleToken('0123456789abcdef0123\r\nX-Evil: 1')).toBe(false);
+    expect(plausibleToken('a'.repeat(61))).toBe(false);
   });
 });
 
@@ -47,5 +66,21 @@ describe('ProvenSchema', () => {
     expect(ProvenSchema.safeParse({ pbUserId: '1', pages: Array(6).fill(page) }).success).toBe(false);
     expect(ProvenSchema.safeParse({ pbUserId: '1', pages: [{ ...page, limit: 500 }] }).success).toBe(false);
     expect(ProvenSchema.safeParse({ pbUserId: '', pages: [] }).success).toBe(false);
+  });
+});
+
+describe('nextStep (resuming a first import)', () => {
+  const page = (offset: number, count: number, added: number) => ({ offset, limit: 100, count, added });
+  it('stops at the first page with nothing new once the history is complete', () => {
+    expect(nextStep(page(0, 100, 3), null)).toEqual({ more: true, nextOffset: 100, resumeAt: null });
+    expect(nextStep(page(100, 100, 0), null)).toEqual({ more: false, nextOffset: 200, resumeAt: null });
+  });
+  it('skips ahead to where a cut-short import got to', () => {
+    expect(nextStep(page(0, 100, 0), 600)).toEqual({ more: true, nextOffset: 600, resumeAt: 600 });
+    expect(nextStep(page(0, 100, 5), 600)).toEqual({ more: true, nextOffset: 100, resumeAt: 600 });
+  });
+  it('keeps going past it, and is complete at a short page', () => {
+    expect(nextStep(page(600, 100, 0), 600)).toEqual({ more: true, nextOffset: 700, resumeAt: 700 });
+    expect(nextStep(page(700, 40, 40), 700)).toEqual({ more: false, nextOffset: 800, resumeAt: null });
   });
 });

@@ -106,6 +106,35 @@ index 0f0e732..f0ce887 100644
  
      let (response, body) = response.into_parts();
  
+diff --git a/crates/tlsn/src/transcript_internal/commit/hash.rs b/crates/tlsn/src/transcript_internal/commit/hash.rs
+index 59b1b5a..72a453f 100644
+--- a/crates/tlsn/src/transcript_internal/commit/hash.rs
++++ b/crates/tlsn/src/transcript_internal/commit/hash.rs
+@@ -68,11 +68,13 @@ pub(crate) fn prove_hash(
+ ) -> Result<(HashCommitFuture, Vec<PlaintextHashSecret>), HashCommitError> {
+     let mut futs = Vec::new();
+     let mut secrets = Vec::new();
++    // One blinder for every commitment in this proof (publimaxxing patch): equal plaintexts
++    // then get equal hashes, so a verifier can check that hidden ranges are equal (e.g. the
++    // same login token in every request) without learning them.
++    let blinder: Blinder = rand::random();
+     for (direction, idx, alg, hash_ref, blinder_ref) in
+         hash_commit_inner(vm, Role::Prover, refs, idxs)?
+     {
+-        let blinder: Blinder = rand::random();
+-
+         vm.assign(blinder_ref, blinder.as_bytes().to_vec())?;
+         vm.commit(blinder_ref)?;
+ 
+@@ -82,7 +84,7 @@ pub(crate) fn prove_hash(
+         secrets.push(PlaintextHashSecret {
+             direction,
+             idx,
+-            blinder,
++            blinder: blinder.clone(),
+             alg,
+         });
+     }
 diff --git a/crates/wasm/src/prover/mod.rs b/crates/wasm/src/prover/mod.rs
 index a773331..e3c8c7f 100644
 --- a/crates/wasm/src/prover/mod.rs

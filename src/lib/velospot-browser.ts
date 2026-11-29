@@ -127,11 +127,13 @@ export async function keepForSync(token: string) {
   if (old && old.token !== token) await logout(old.token);
 }
 
-export function markSynced() {
+/** `retryIn`: sync again on a visit after this long instead of a day (still catching up). */
+export function markSynced(retryIn = SYNC_EVERY_MS) {
   const s = syncState();
   if (!s) return;
   try {
-    localStorage.setItem(SYNC_KEY, JSON.stringify({ ...s, last: Date.now() } satisfies Sync));
+    const last = Date.now() - SYNC_EVERY_MS + retryIn;
+    localStorage.setItem(SYNC_KEY, JSON.stringify({ ...s, last } satisfies Sync));
   } catch {}
 }
 

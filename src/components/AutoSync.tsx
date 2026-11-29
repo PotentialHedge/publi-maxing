@@ -23,7 +23,9 @@ export function AutoSync() {
       const s = due(); // again, inside the lock: another tab may just have synced
       if (!s) return;
       markSynced(); // before the proof, so a reload or a second tab doesn't start another
-      const r = await proveHistory(s.token, { pagesPerProof: 1, maxProofs: 5 });
+      // Usually one page brings everything new. If not (a first import that got cut short,
+      // or a long time away), go on in bigger proofs.
+      const r = await proveHistory(s.token, { firstPages: 1, pagesPerProof: 5, maxProofs: 5 });
       if (!r.ok) {
         // PubliBike dropped the login: forget it. Anything else: try again tomorrow.
         if (r.error === 'expired') forgetSync();
@@ -40,6 +42,8 @@ export function AutoSync() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ticket: r.ticket }),
       }).catch(() => null);
+      // Still behind: carry on at the next visit after a few minutes, not tomorrow.
+      if (r.more) markSynced(10 * 60_000);
       if (r.added) router.refresh();
     }
     // One tab at a time, where the browser has Web Locks.

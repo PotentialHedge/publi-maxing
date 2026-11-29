@@ -26,6 +26,12 @@ export const riders = pgTable(
     showOnRoutes: boolean('show_on_routes').notNull().default(true),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     lastImportAt: timestamp('last_import_at', { withTimezone: true }),
+    /**
+     * Where the first import of their older rides got to (a ride-history offset), while it
+     * is still going; null once we have reached the end of their history. Offsets only grow
+     * as they ride, so resuming here never skips a ride.
+     */
+    historyResumeAt: integer('history_resume_at').default(0),
   },
   (t) => [uniqueIndex('riders_nickname_lower').on(sql`lower(${t.nickname})`)],
 );

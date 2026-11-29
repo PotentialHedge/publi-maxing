@@ -38,6 +38,8 @@ export type ProofResult = {
   seen: number;
   more: boolean;
   nextOffset: number;
+  /** Their whole history is here (false while the first import is still going). */
+  complete: boolean;
 };
 
 /** Only the verifier service knows this secret. */
@@ -57,7 +59,7 @@ export function fromVerifier(req: Request): boolean {
 export async function acceptProof(p: Proven): Promise<ProofResult> {
   const ticket = signTicket(p.pbUserId, TICKET_TTL_MS, TICKET_PURPOSE);
   const rider = await riderByPbId(p.pbUserId);
-  const none = { added: 0, seen: 0, more: false, nextOffset: 0 };
+  const none = { added: 0, seen: 0, more: false, nextOffset: 0, complete: false };
   if (!rider) return { ticket, known: false, ...none };
   // A full first import is ~10 proofs; more than this in an hour is someone looping.
   if (rateLimited(`tlsn:${rider.id}`, 60, 60 * 60_000)) return { ticket, known: true, ...none };

@@ -1,9 +1,11 @@
 //! What a proof must show before we trust it, and what we take from it.
 //!
 //! The browser (prover) reveals everything it sent to velospot except the
-//! `AuthenticationToken` header values, and everything it received. We check that the
-//! requests are exactly the read-only calls we allow, parse the responses, and keep only
-//! the user id and the rides. Pure functions, so they are unit-tested without a session.
+//! `AuthenticationToken` header values, and everything it received. It also commits to a
+//! hash of each hidden token (with one blinder for the whole proof, see our tlsn patch), so
+//! we can check that every request used the same login without learning it. We check that
+//! the requests are exactly the read-only calls we allow, parse the responses, and keep
+//! only the user id and the rides. Pure functions, unit-tested without a session.
 
 use std::ops::Range;
 
@@ -13,8 +15,10 @@ use serde_json::Value;
 pub const HOST: &str = "velospot.info";
 pub const BASE: &str = "/customer/public/api/pbvsng";
 const TOKEN_HEADER: &[u8] = b"authenticationtoken: ";
-/// Velospot tokens are 40 characters; anything much longer is hiding something else.
-const MAX_HIDDEN: usize = 128;
+/// Velospot tokens are 40 characters. Room for a little variation, not for hiding a second
+/// header with a full token in it.
+const MIN_HIDDEN: usize = 20;
+const MAX_HIDDEN: usize = 60;
 pub const MAX_PAGE: u32 = 100;
 pub const MAX_PAGES: usize = 5;
 
@@ -50,11 +54,13 @@ enum Call {
 
 /// Checks the revealed transcript and extracts the user id and ride pages.
 ///
-/// `sent`/`recv` are the transcript bytes with hidden bytes zeroed; `*_authed` are the
-/// byte ranges that were revealed (and so are authentic).
-pub fn check(
+/// `sent`/`recv` are the transcript bytes (hidden bytes unknown); `*_authed` are the byte
+/// ranges that were revealed (and so are authentic). `sent_hashes` are the prover's hash
+/// commitments to ranges of sent data, as `(range, hash)`.
+pub fn check<H: PartialEq>(
     sent: &[u8],
     sent_authed: &[Range<usize>],
+    sent_hashes: &[(Range<usize>, H)],
     recv: &[u8],
     recv_authed: &[Range<usize>],
 ) -> Result<Proven, Reject> {
@@ -62,8 +68,10 @@ pub fn check(
     if holes(recv.len(), recv_authed).next().is_some() {
         return Err(Reject::Bad("response not fully revealed"));
     }
-    let sent = fill_token_holes(sent, sent_authed)?;
-    let calls = parse_requests(&sent)?;
+    let hidden: Vec<_> = holes(sent.len(), sent_authed).collect();
+    same_token_everywhere(&hidden, sent_hashes)?;
+    let sent = fill_token_holes(sent, &hidden)?;
+    let calls = parse_requests(&sent, &hidden)?;
     let responses = parse_responses(recv)?;
     if responses.len() != calls.len() {
         return Err(Reject::Bad("requests and responses don't match"));
@@ -129,18 +137,39 @@ fn holes(len: usize, authed: &[Range<usize>]) -> impl Iterator<Item = Range<usiz
     })
 }
 
-/// Every hidden byte must be inside an `AuthenticationToken` header value. Hidden bytes
+/// Each hidden range has a hash commitment, and all of them are equal: one login for every
+/// request, so the rides belong to the account `getUserDetails` names.
+fn same_token_everywhere<H: PartialEq>(
+    hidden: &[Range<usize>],
+    hashes: &[(Range<usize>, H)],
+) -> Result<(), Reject> {
+    let mut first: Option<&H> = None;
+    for h in hidden {
+        let mut found = hashes.iter().filter(|(r, _)| r == h);
+        let (Some((_, hash)), None) = (found.next(), found.next()) else {
+            return Err(Reject::Bad("hidden token without a commitment"));
+        };
+        match first {
+            None => first = Some(hash),
+            Some(f) if f == hash => {}
+            Some(_) => return Err(Reject::Bad("requests used different logins")),
+        }
+    }
+    Ok(())
+}
+
+/// Every hidden byte must be an `AuthenticationToken` header's whole value. Hidden bytes
 /// are replaced by `x` so the requests parse.
-fn fill_token_holes(sent: &[u8], authed: &[Range<usize>]) -> Result<Vec<u8>, Reject> {
+fn fill_token_holes(sent: &[u8], hidden: &[Range<usize>]) -> Result<Vec<u8>, Reject> {
     let mut out = sent.to_vec();
-    for h in holes(sent.len(), authed).collect::<Vec<_>>() {
+    for h in hidden.iter().cloned() {
         let before = &sent[..h.start];
         let after = &sent[h.end..];
         let is_token = before.len() >= TOKEN_HEADER.len() + 2
             && before[before.len() - TOKEN_HEADER.len()..].eq_ignore_ascii_case(TOKEN_HEADER)
             && before[..before.len() - TOKEN_HEADER.len()].ends_with(b"\r\n")
             && after.starts_with(b"\r\n")
-            && h.len() <= MAX_HIDDEN;
+            && (MIN_HIDDEN..=MAX_HIDDEN).contains(&h.len());
         if !is_token {
             return Err(Reject::Bad("hidden bytes outside the token header"));
         }
@@ -149,8 +178,12 @@ fn fill_token_holes(sent: &[u8], authed: &[Range<usize>]) -> Result<Vec<u8>, Rej
     Ok(out)
 }
 
-fn parse_requests(mut sent: &[u8]) -> Result<Vec<Call>, Reject> {
+/// Parses the requests. Each one must carry exactly one `AuthenticationToken` header, and
+/// its value must be one of the hidden ranges; every hidden range is used exactly once.
+fn parse_requests(all: &[u8], hidden: &[Range<usize>]) -> Result<Vec<Call>, Reject> {
     let mut calls = Vec::new();
+    let mut used = vec![false; hidden.len()];
+    let mut sent = all;
     while !sent.is_empty() {
         let mut headers = [httparse::EMPTY_HEADER; 16];
         let mut req = httparse::Request::new(&mut headers);
@@ -161,20 +194,33 @@ fn parse_requests(mut sent: &[u8]) -> Result<Vec<Call>, Reject> {
         if req.method != Some("GET") {
             return Err(Reject::Bad("only GET is allowed"));
         }
-        let mut host = false;
-        let mut token = false;
+        let mut hosts = 0;
+        let mut tokens = 0;
         for h in req.headers.iter() {
             let name = h.name.to_ascii_lowercase();
             match name.as_str() {
-                "host" => host = h.value == HOST.as_bytes(),
-                "authenticationtoken" => token = true,
+                "host" if h.value == HOST.as_bytes() => hosts += 1,
+                "host" => return Err(Reject::Bad("wrong host")),
+                "authenticationtoken" => {
+                    tokens += 1;
+                    // Where this value sits in the transcript: it must be a hidden range.
+                    let start = h.value.as_ptr() as usize - all.as_ptr() as usize;
+                    let range = start..start + h.value.len();
+                    let i = hidden
+                        .iter()
+                        .position(|r| *r == range)
+                        .ok_or(Reject::Bad("token not hidden"))?;
+                    if std::mem::replace(&mut used[i], true) {
+                        return Err(Reject::Bad("token used twice"));
+                    }
+                }
                 "content-length" if h.value != b"0" => return Err(Reject::Bad("request body")),
                 "transfer-encoding" => return Err(Reject::Bad("request body")),
                 _ => {}
             }
         }
-        if !host || !token {
-            return Err(Reject::Bad("missing host or token"));
+        if hosts != 1 || tokens != 1 {
+            return Err(Reject::Bad("need one host and one token per request"));
         }
         let call = parse_path(req.path.unwrap_or_default())?;
         // getUserDetails first (it names the account), then only ride pages.
@@ -187,6 +233,9 @@ fn parse_requests(mut sent: &[u8]) -> Result<Vec<Call>, Reject> {
     }
     if calls.len() < 2 || calls.len() > 1 + MAX_PAGES {
         return Err(Reject::Bad("wrong number of requests"));
+    }
+    if used.contains(&false) {
+        return Err(Reject::Bad("hidden bytes outside the token header"));
     }
     Ok(calls)
 }
@@ -296,7 +345,10 @@ fn find(hay: &[u8], needle: &[u8]) -> Option<usize> {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::single_range_in_vec_init)]
     use super::*;
+
+    type Hidden = (Vec<u8>, Vec<Range<usize>>, Vec<(Range<usize>, String)>);
 
     const TOKEN: &str = "0123456789abcdef0123456789abcdef01234567";
 
@@ -307,18 +359,30 @@ mod tests {
         )
     }
 
-    /// The transcript as the verifier gets it: token bytes zeroed and not authed.
-    fn hide_tokens(sent: &str) -> (Vec<u8>, Vec<Range<usize>>) {
+    /// The transcript as the verifier gets it: token bytes zeroed and not authed, plus a
+    /// "hash" commitment to each (here: the token itself, standing in for H(token||b)).
+    fn hide(sent: &str, token: &str) -> Hidden {
         let mut b = sent.as_bytes().to_vec();
         let mut authed = Vec::new();
+        let mut hashes = Vec::new();
         let mut at = 0;
-        for (i, _) in sent.match_indices(TOKEN) {
+        for (i, t) in sent.match_indices(token) {
             authed.push(at..i);
-            b[i..i + TOKEN.len()].fill(0);
-            at = i + TOKEN.len();
+            b[i..i + t.len()].fill(0);
+            hashes.push((i..i + t.len(), t.to_string()));
+            at = i + t.len();
         }
         authed.push(at..b.len());
-        (b, authed)
+        (b, authed, hashes)
+    }
+
+    fn hide_tokens(sent: &str) -> Hidden {
+        hide(sent, TOKEN)
+    }
+
+    fn run(sent: &str, recv: &str) -> Result<Proven, Reject> {
+        let (s, sa, h) = hide_tokens(sent);
+        check(&s, &sa, &h, recv.as_bytes(), &all(recv.len()))
     }
 
     fn ok(body: &str) -> String {
@@ -351,10 +415,10 @@ mod tests {
 
     #[test]
     fn extracts_the_id_and_the_rides() {
-        let (sent, sa) = hide_tokens(&sent_two());
+        let (sent, sa, h) = hide_tokens(&sent_two());
         let recv = ok(r#"{"firstName":"Anna","id":4711,"subscriptionList":[{"id":9}]}"#)
             + &chunked(r#"[{"id":"r1"},{"id":"r2"}]"#);
-        let p = check(&sent, &sa, recv.as_bytes(), &all(recv.len())).unwrap();
+        let p = check(&sent, &sa, &h, recv.as_bytes(), &all(recv.len())).unwrap();
         assert_eq!(p.pb_user_id, "4711", "the top-level id, not a nested one");
         assert_eq!(p.pages.len(), 1);
         assert_eq!(
@@ -365,10 +429,10 @@ mod tests {
 
     #[test]
     fn string_ids() {
-        let (sent, sa) = hide_tokens(&sent_two());
+        let (sent, sa, h) = hide_tokens(&sent_two());
         let recv = ok(r#"{"id":"abc-1"}"#) + &ok("[]");
         assert_eq!(
-            check(&sent, &sa, recv.as_bytes(), &all(recv.len()))
+            check(&sent, &sa, &h, recv.as_bytes(), &all(recv.len()))
                 .unwrap()
                 .pb_user_id,
             "abc-1"
@@ -378,15 +442,16 @@ mod tests {
     #[test]
     fn rejects_hidden_bytes_outside_the_token() {
         let s = sent_two();
-        let (mut sent, mut sa) = hide_tokens(&s);
-        // Also hide the path of the second request.
+        let (mut sent, mut sa, mut h) = hide_tokens(&s);
+        // Also hide part of the second request's path, even with a matching commitment.
         let i = s.find("getUserRideHistory").unwrap();
-        sent[i..i + 5].fill(0);
+        sent[i..i + 25].fill(0);
+        h.push((i..i + 25, TOKEN.to_string()));
         sa = sa
             .into_iter()
             .flat_map(|r| {
                 if r.contains(&i) {
-                    vec![r.start..i, i + 5..r.end]
+                    vec![r.start..i, i + 25..r.end]
                 } else {
                     vec![r]
                 }
@@ -394,18 +459,18 @@ mod tests {
             .collect();
         let recv = ok(r#"{"id":1}"#) + &ok("[]");
         assert_eq!(
-            check(&sent, &sa, recv.as_bytes(), &all(recv.len())),
+            check(&sent, &sa, &h, recv.as_bytes(), &all(recv.len())),
             Err(Reject::Bad("hidden bytes outside the token header"))
         );
     }
 
     #[test]
     fn rejects_a_partly_hidden_response() {
-        let (sent, sa) = hide_tokens(&sent_two());
+        let (sent, sa, h) = hide_tokens(&sent_two());
         let recv = ok(r#"{"id":1}"#) + &ok("[]");
         let authed = vec![0..10, 12..recv.len()];
         assert_eq!(
-            check(&sent, &sa, recv.as_bytes(), &authed),
+            check(&sent, &sa, &h, recv.as_bytes(), &authed),
             Err(Reject::Bad("response not fully revealed"))
         );
     }
@@ -444,11 +509,11 @@ mod tests {
                     true,
                 ),
         ] {
-            let (sent, sa) = hide_tokens(&bad);
+            let (sent, sa, h) = hide_tokens(&bad);
             let recv = ok(r#"{"id":1}"#) + &ok("[]");
             assert!(
                 matches!(
-                    check(&sent, &sa, recv.as_bytes(), &all(recv.len())),
+                    check(&sent, &sa, &h, recv.as_bytes(), &all(recv.len())),
                     Err(Reject::Bad(_))
                 ),
                 "should reject:\n{bad}"
@@ -459,23 +524,90 @@ mod tests {
     #[test]
     fn rejects_an_extra_hidden_response() {
         // A hidden request smuggled into the token would show up as an extra response.
-        let (sent, sa) = hide_tokens(&sent_two());
+        let (sent, sa, h) = hide_tokens(&sent_two());
         let recv = ok(r#"{"id":1}"#) + &ok("[]") + &ok("{}");
         assert_eq!(
-            check(&sent, &sa, recv.as_bytes(), &all(recv.len())),
+            check(&sent, &sa, &h, recv.as_bytes(), &all(recv.len())),
             Err(Reject::Bad("requests and responses don't match"))
         );
     }
 
     #[test]
     fn expired_token() {
-        let (sent, sa) = hide_tokens(&sent_two());
+        let (sent, sa, h) = hide_tokens(&sent_two());
         let recv =
             "HTTP/1.1 401 Unauthorized\r\nContent-Length: 2\r\n\r\n{}".to_string() + &ok("[]");
         assert_eq!(
-            check(&sent, &sa, recv.as_bytes(), &all(recv.len())),
+            check(&sent, &sa, &h, recv.as_bytes(), &all(recv.len())),
             Err(Reject::Expired)
         );
+    }
+
+    #[test]
+    fn rejects_different_logins() {
+        // Details of one account, rides of another: the commitments differ.
+        let s = sent_two();
+        let (sent, sa, mut h) = hide_tokens(&s);
+        h[1].1 = "another token".into();
+        let recv = ok(r#"{"id":1}"#) + &ok("[]");
+        assert_eq!(
+            check(&sent, &sa, &h, recv.as_bytes(), &all(recv.len())),
+            Err(Reject::Bad("requests used different logins"))
+        );
+    }
+
+    #[test]
+    fn rejects_a_token_without_a_commitment() {
+        let (sent, sa, mut h) = hide_tokens(&sent_two());
+        h.pop();
+        let recv = ok(r#"{"id":1}"#) + &ok("[]");
+        assert_eq!(
+            check(&sent, &sa, &h, recv.as_bytes(), &all(recv.len())),
+            Err(Reject::Bad("hidden token without a commitment"))
+        );
+    }
+
+    #[test]
+    fn rejects_a_revealed_or_doubled_token() {
+        // A request whose token is in plain sight (so not bound to the others).
+        let s = req("/getUserDetails", false)
+            + &req(
+                "/getUserRideHistory?paginationOffset=0&paginationLimit=100",
+                true,
+            )
+            .replace(TOKEN, "ffffffffffffffffffffffffffffffffffffffff");
+        let recv = ok(r#"{"id":1}"#) + &ok("[]");
+        assert_eq!(run(&s, &recv), Err(Reject::Bad("token not hidden")));
+        // Two token headers in one request.
+        let s = req("/getUserDetails", false).replace(
+            "connection:",
+            &format!("authenticationtoken: {TOKEN}\r\nconnection:"),
+        ) + &req(
+            "/getUserRideHistory?paginationOffset=0&paginationLimit=100",
+            true,
+        );
+        assert!(matches!(run(&s, &recv), Err(Reject::Bad(_))));
+        // Two Host headers.
+        let s = req("/getUserDetails", false)
+            .replace("connection:", "host: velospot.info\r\nconnection:")
+            + &req(
+                "/getUserRideHistory?paginationOffset=0&paginationLimit=100",
+                true,
+            );
+        assert!(matches!(run(&s, &recv), Err(Reject::Bad(_))));
+    }
+
+    #[test]
+    fn rejects_short_and_long_hidden_values() {
+        let recv = ok(r#"{"id":1}"#) + &ok("[]");
+        for t in ["short", &"y".repeat(61)] {
+            let s = sent_two().replace(TOKEN, t);
+            let (sent, sa, h) = hide(&s, t);
+            assert_eq!(
+                check(&sent, &sa, &h, recv.as_bytes(), &all(recv.len())),
+                Err(Reject::Bad("hidden bytes outside the token header"))
+            );
+        }
     }
 
     #[test]
