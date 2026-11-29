@@ -112,8 +112,7 @@ export default async function Home({
         </p>
       ) : null}
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-        <Stat label={`Riders · ${WINDOW_LABEL[w].toLowerCase()}`} value={int(b.totals.riders)} />
+      <div className="grid grid-cols-2 gap-3">
         <Stat label="Rides" value={int(b.totals.rides)} />
         <Stat label="Time in the saddle" value={hms(b.totals.totalS)} accent />
       </div>

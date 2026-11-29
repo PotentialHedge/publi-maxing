@@ -16,7 +16,7 @@ export const WINDOW_LABEL: Record<Window, string> = {
 };
 
 export function parseWindow(v: unknown): Window {
-  return WINDOWS.includes(v as Window) ? (v as Window) : 'week';
+  return WINDOWS.includes(v as Window) ? (v as Window) : 'all';
 }
 
 function since(w: Window): SQL {
