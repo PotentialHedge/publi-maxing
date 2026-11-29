@@ -20,6 +20,8 @@ export type ImportState =
 
 let state: ImportState | null = null;
 let running = false;
+/** Refreshes the page as rides come in; set by `ImportRunner`, which stays mounted on every page. */
+let onProgress: (() => void) | undefined;
 const listeners = new Set<() => void>();
 
 function set(s: ImportState) {
@@ -49,24 +51,28 @@ function clearJob() {
   } catch {}
 }
 
-/** Queues an import for this tab; `resumeImport` (on /me) runs it. */
+/**
+ * Starts an import for this tab right away, so the rider sees it running as soon as login
+ * moves them on. It's also kept in sessionStorage, so a reload picks it up (`resumeImport`).
+ */
 export function queueImport(job: Job) {
   try {
     sessionStorage.setItem(JOB_KEY, JSON.stringify(job));
   } catch {
-    // No storage: run it straight away, it lives as long as this page does.
-    void run(job);
+    // No storage: it lives as long as this page does.
   }
+  if (!running) void run(job);
 }
 
-/** Runs the queued import, if there is one and it isn't running yet. */
-export function resumeImport(onProgress: () => void) {
+/** Runs the import saved in this tab (after a reload), if there is one and it isn't running yet. */
+export function resumeImport(refresh: () => void) {
+  onProgress = refresh;
   const job = savedJob();
   if (!job || running) return;
-  void run(job, onProgress);
+  void run(job);
 }
 
-async function run(job: Job, onProgress?: () => void) {
+async function run(job: Job) {
   running = true;
   set({ phase: 'running', added: 0 });
   const go = async () => {
