@@ -90,7 +90,7 @@ export function ConsentForm({ suggestion }: { suggestion: string }) {
           Your nickname
         </label>
         <p id={`${id}-nick-hint`} className="text-sm text-muted">
-          What the boards show. Don&rsquo;t use your real name. {NICKNAME_HINT}
+          Shown on the boards. Not your real name.
         </p>
         <input
           id={`${id}-nick`}
@@ -98,6 +98,7 @@ export function ConsentForm({ suggestion }: { suggestion: string }) {
           minLength={3}
           maxLength={20}
           pattern="[A-Za-z0-9][A-Za-z0-9_.\-]{1,18}[A-Za-z0-9]"
+          title={NICKNAME_HINT}
           value={nickname}
           onChange={(e) => setNickname(e.target.value)}
           aria-describedby={`${id}-nick-hint`}
@@ -112,7 +113,7 @@ export function ConsentForm({ suggestion }: { suggestion: string }) {
       <div className="divide-y divide-line rounded-card bg-surface px-5 ring-1 ring-line">
         <SwitchField
           label="Show me on the leaderboards"
-          hint="Your nickname and totals appear on public boards. You can switch this off at any time."
+          hint="Nickname and totals on the public boards. Change any time."
           checked={isPublic}
           onCheckedChange={setPublic}
         />
@@ -127,8 +128,7 @@ export function ConsentForm({ suggestion }: { suggestion: string }) {
           className="mt-1 size-5 shrink-0"
         />
         <span>
-          I want publimaxxing to import my PubliBike ride history as described above. I can export or delete everything
-          at any time from my stats page. I understand publimaxxing is not affiliated with PubliBike. (
+          Import my PubliBike rides as described. I can delete them any time. publimaxxing is not PubliBike. (
           <a href="/privacy" target="_blank" className="underline">
             Privacy
           </a>
