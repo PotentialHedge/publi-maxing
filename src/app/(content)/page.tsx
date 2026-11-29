@@ -12,7 +12,7 @@ import { boardCityIds, cityBoard, homeCityId, leaderboards, parseWindow, WINDOW_
 
 export const dynamic = 'force-dynamic';
 
-const WINDOW_SHORT = { today: 'Today', day: '24 h', week: 'Week', month: 'Month', all: 'All time' } as const;
+const WINDOW_SHORT = { week: 'Week', month: 'Month', all: 'All time' } as const;
 
 /** `?city=all` is the whole country; it is also the default for visitors. */
 const ALL = 'all';

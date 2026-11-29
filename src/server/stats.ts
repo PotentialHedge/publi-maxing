@@ -7,11 +7,9 @@ import { db } from '@/db';
 import { CITY_IDS, type City } from '@/lib/cities';
 import { estimateTicketsByCity } from '@/lib/fares';
 
-export const WINDOWS = ['today', 'day', 'week', 'month', 'all'] as const;
+export const WINDOWS = ['week', 'month', 'all'] as const;
 export type Window = (typeof WINDOWS)[number];
 export const WINDOW_LABEL: Record<Window, string> = {
-  today: 'Today',
-  day: 'Last 24 hours',
   week: 'Last 7 days',
   month: 'Last 30 days',
   all: 'All time',
@@ -23,11 +21,6 @@ export function parseWindow(v: unknown): Window {
 
 function since(w: Window): SQL {
   switch (w) {
-    case 'today':
-      // Since midnight in Zürich.
-      return sql`date_trunc('day', now() at time zone 'Europe/Zurich') at time zone 'Europe/Zurich'`;
-    case 'day':
-      return sql`now() - interval '1 day'`;
     case 'week':
       return sql`now() - interval '7 days'`;
     case 'month':
@@ -264,7 +257,7 @@ export async function riderStats(riderId: string) {
       count(distinct (started_at at time zone 'Europe/Zurich')::date)::int as days
     from rides where rider_id = ${riderId}`);
 
-  const windows = await rows<{ w: Window; rides: number; totalS: number }>(sql`
+  const windows = await rows<{ w: 'day' | 'week' | 'month'; rides: number; totalS: number }>(sql`
     select w, count(x.*)::int as rides, coalesce(sum(x.duration_s), 0)::int as "totalS"
     from (values ('day', now() - interval '1 day'), ('week', now() - interval '7 days'),
                  ('month', now() - interval '30 days')) v(w, t)
