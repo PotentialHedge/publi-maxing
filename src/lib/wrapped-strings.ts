@@ -86,7 +86,7 @@ const en: WrappedStrings = {
   duration: (s) => {
     const h = Math.floor(s / 3600);
     const m = Math.floor((s % 3600) / 60);
-    return h ? `${n(h)}h ${String(m).padStart(2, '0')}m` : `${m}m`;
+    return h ? `${n(h)}h ${String(m).padStart(2, '0')} min` : `${m} min`;
   },
   intro: { your: 'Your', on: 'on Publi', eyebrow: 'publimaxxing wrapped' },
   time: {

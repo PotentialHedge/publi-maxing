@@ -14,7 +14,8 @@ describe('locale', () => {
     expect(parseLocale('fr')).toBeNull();
   });
   it('formats wrapped durations per language', () => {
-    expect(WRAPPED_STRINGS.en.duration(171_300)).toBe('47h 35m');
+    expect(WRAPPED_STRINGS.en.duration(171_300)).toBe('47h 35 min');
+    expect(WRAPPED_STRINGS.en.duration(2_640)).toBe('44 min');
     expect(WRAPPED_STRINGS.de.duration(171_300)).toBe('47 h 35 min');
     expect(WRAPPED_STRINGS.ch.months[7]).toBe('Auguscht');
   });

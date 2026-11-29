@@ -414,7 +414,7 @@ export function buildSlides(d: WrappedData, s: WrappedStrings, o: BuildOpts): Sl
 
   add(
     'outro',
-    5.5,
+    8,
     C.black,
     (c, t, p) => {
       p.text(s.outro.title, PAD, 330, { size: 92, color: C.white });
