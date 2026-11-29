@@ -1,0 +1,72 @@
+# Builds the TLSNotary browser package (tlsn-wasm) from the tlsn repo, for the sync
+# prototype (prototypes/tlsnotary). npm only has tlsn-wasm up to alpha.15, so we build
+# the version we pin ourselves. The package ends up as a workflow artifact.
+name: tlsn-wasm
+
+on:
+  workflow_dispatch:
+    inputs:
+      tlsn_ref:
+        description: tlsn tag to build
+        default: v0.1.0-beta.1
+  push:
+    branches: [tlsnotary-prototype]
+    paths: [.github/workflows/tlsn-wasm.yml]
+
+permissions:
+  contents: read
+
+env:
+  TLSN_REF: ${{ inputs.tlsn_ref || 'v0.1.0-beta.1' }}
+  # tlsn's crates/wasm asks for plain `nightly`; pin one from just before the beta.1 tag
+  # so the build doesn't change under us. RUSTUP_TOOLCHAIN overrides its rust-toolchain file.
+  RUSTUP_TOOLCHAIN: nightly-2026-11-13
+  WASM_PACK_VERSION: 0.15.1
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out tlsn ${{ env.TLSN_REF }}
+        uses: actions/checkout@v6
+        with:
+          repository: tlsnotary/tlsn
+          ref: ${{ env.TLSN_REF }}
+
+      - name: Install ${{ env.RUSTUP_TOOLCHAIN }}
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUSTUP_TOOLCHAIN }}
+          targets: wasm32-unknown-unknown
+          components: rust-src
+
+      - uses: Swatinem/rust-cache@v2.9.1
+        with:
+          key: ${{ env.TLSN_REF }}-${{ env.RUSTUP_TOOLCHAIN }}
+
+      - name: Install wasm-pack ${{ env.WASM_PACK_VERSION }}
+        run: cargo install wasm-pack --version "$WASM_PACK_VERSION" --locked
+
+      - name: Build
+        working-directory: crates/wasm
+        run: ./build.sh
+
+      - name: Sizes
+        working-directory: crates/wasm/pkg
+        run: |
+          {
+            echo "### tlsn-wasm $TLSN_REF ($RUSTUP_TOOLCHAIN)"
+            echo '```'
+            ls -l
+            echo
+            echo "tlsn_wasm_bg.wasm gzipped: $(gzip -9c tlsn_wasm_bg.wasm | wc -c) bytes"
+            echo "tlsn_wasm_bg.wasm brotli:  $( (command -v brotli >/dev/null && brotli -c -q 11 tlsn_wasm_bg.wasm | wc -c) || echo n/a) bytes"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tlsn-wasm-${{ env.TLSN_REF }}
+          path: crates/wasm/pkg
+          if-no-files-found: error
