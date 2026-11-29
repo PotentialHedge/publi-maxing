@@ -10,7 +10,7 @@ back on every call; nothing needs it.
 The login calls (`loginProcess`, `verifyOtpCode`) run in the rider's browser
 (`src/lib/velospot-browser.ts`); the rest run on our server (`src/server/velospot.ts`)
 with the token the browser hands over, which is logged out after the import and never
-stored. Browsers can't set `User-Agent`, so login calls carry the browser's own.
+stored (with opt-in daily sync the browser keeps it and hands it over once a day). Browsers can't set `User-Agent`, so login calls carry the browser's own.
 
 **We only ever call the endpoints below.** Never billing, unlock, rent or account
 changes (see "Privacy and PubliBike's terms" in the README).
@@ -27,7 +27,8 @@ changes (see "Privacy and PubliBike's terms" in the README).
 All authenticated calls send the header `AuthenticationToken: <authenticationToken>`.
 
 - `GET /pbvsng/session`: 401 when the token is no longer valid.
-- `POST /pbvsng/logoutProcess`: invalidates the token. We call it after every import.
+- `POST /pbvsng/logoutProcess`: invalidates the token. We call it after every import, except
+  for riders on daily sync (then when they stop syncing, log out or delete their account).
 
 ## User
 

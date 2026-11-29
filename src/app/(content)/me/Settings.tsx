@@ -1,12 +1,13 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Card, Eyebrow } from '@/components/ui/Card';
 import { Dialog, DialogClose, DialogContent, DialogTrigger } from '@/components/ui/Dialog';
 import { SwitchField } from '@/components/ui/Switch';
 import { NICKNAME_HINT } from '@/lib/nickname';
+import { stopSync, syncState } from '@/lib/velospot-browser';
 
 async function post(url: string, body?: unknown) {
   const res = await fetch(url, {
@@ -31,6 +32,8 @@ export function MeActions() {
         variant="ghost"
         size="sm"
         onClick={async () => {
+          // Logged out here means no more daily sync from this browser either.
+          await stopSync();
           await post('/api/auth/logout');
           router.push('/');
           router.refresh();
@@ -39,6 +42,33 @@ export function MeActions() {
         Log out
       </Button>
     </div>
+  );
+}
+
+const noSubscribe = () => () => {};
+const syncing = () => syncState() !== null;
+
+/** Daily sync in this browser: on (with a way to stop) or off (log in again to turn it on). */
+function SyncField() {
+  const router = useRouter();
+  const on = useSyncExternalStore(noSubscribe, syncing, () => null);
+  const [, rerender] = useState(0);
+  if (on === null) return null;
+  return (
+    <SwitchField
+      label="Keep me synced in this browser"
+      hint={
+        on
+          ? 'This browser keeps your PubliBike login and fetches new rides when you visit, at most once a day. Switching off logs it out at PubliBike.'
+          : 'Off. To turn it on, use “Fetch new rides” and tick “Keep me synced” when you log in.'
+      }
+      checked={on}
+      onCheckedChange={async (v) => {
+        if (v) return router.push('/login?again=1');
+        await stopSync();
+        rerender((n) => n + 1);
+      }}
+    />
   );
 }
 
@@ -106,6 +136,7 @@ export function Settings(props: { nickname: string; isPublic: boolean; showOnRou
           disabled={!props.isPublic}
           onCheckedChange={(v) => save({ showOnRoutes: v })}
         />
+        <SyncField />
       </div>
       {err ? (
         <p role="alert" className="mt-2 text-danger-ink">
@@ -140,6 +171,7 @@ export function Settings(props: { nickname: string; isPublic: boolean; showOnRou
               <Button
                 variant="danger"
                 onClick={async () => {
+                  await stopSync();
                   const r = await post('/api/me/delete');
                   router.push(r.next);
                   router.refresh();

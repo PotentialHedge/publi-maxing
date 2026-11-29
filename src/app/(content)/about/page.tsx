@@ -30,7 +30,8 @@ export default function About() {
         <li>
           Your browser hands us the resulting PubliBike session once. We use it to read your ride history (read-only
           calls: we can&rsquo;t and don&rsquo;t rent, unlock or pay for anything), then log it out at PubliBike. We
-          never store it. To fetch new rides, log in again.
+          never store it. To fetch new rides, log in again, or tick &ldquo;Keep me synced&rdquo;: then your browser
+          keeps the session and hands it to us at most once a day when you visit.
         </li>
         <li>You can delete everything from your stats page at any time.</li>
         <li>

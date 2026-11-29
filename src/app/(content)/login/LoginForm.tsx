@@ -1,11 +1,21 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import { Button } from '@/components/ui/Button';
 import { OtpInput } from '@/components/ui/OtpInput';
+import { SwitchField } from '@/components/ui/Switch';
 import { formatPhoneInput, normalizePhone } from '@/lib/phone';
-import { dropHeldToken, holdToken, logout, startLogin, VelospotError, verifyOtp } from '@/lib/velospot-browser';
+import {
+  dropHeldToken,
+  holdToken,
+  keepForSync,
+  logout,
+  startLogin,
+  syncState,
+  VelospotError,
+  verifyOtp,
+} from '@/lib/velospot-browser';
 
 async function post(url: string, body: unknown) {
   const res = await fetch(url, {
@@ -26,6 +36,9 @@ function loginError(e: unknown): never {
   throw new Error('PubliBike did not answer. Try again in a moment.');
 }
 
+const noSubscribe = () => () => {};
+const isSyncing = () => syncState() !== null;
+
 const field =
   'w-full rounded-2xl bg-surface px-4 py-3 text-lg ring-1 ring-line placeholder:text-muted focus:ring-2 focus:ring-accent focus:outline-none';
 
@@ -36,6 +49,10 @@ export function LoginForm() {
   const [sentTo, setSentTo] = useState('');
   const [loginToken, setLoginToken] = useState('');
   const [code, setCode] = useState('');
+  // Opt-in daily sync. Pre-ticked only for a browser that already syncs.
+  const [choice, setKeep] = useState<boolean | null>(null);
+  const syncing = useSyncExternalStore(noSubscribe, isSyncing, () => false);
+  const keep = choice ?? syncing;
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
   const [err, setErr] = useState<string | null>(null);
@@ -82,13 +99,15 @@ export function LoginForm() {
         const token = await verifyOtp(loginToken, Number(otp)).catch(() => {
           throw new Error('That code did not work. Check the SMS and try again.');
         });
-        const r = await post('/api/auth/verify', { token }).catch(async (e) => {
+        const r = await post('/api/auth/verify', { token, keep }).catch(async (e) => {
           await logout(token);
           throw e;
         });
-        // A returning rider is done: the server imported and logged the token out. A new
-        // rider keeps it in this tab until they agree (or cancel) on the consent screen.
-        if (!r.done) holdToken(token);
+        // A returning rider is done: the server imported and logged the token out (or, with
+        // daily sync, this browser keeps it). A new rider holds it in this tab until they
+        // agree (or cancel) on the consent screen.
+        if (!r.done) holdToken(token, keep);
+        else if (keep) await keepForSync(token);
         router.push(r.next);
         router.refresh();
         return;
@@ -154,6 +173,14 @@ export function LoginForm() {
           />
         </div>
       )}
+      <div className="rounded-card bg-surface px-5 ring-1 ring-line">
+        <SwitchField
+          label="Keep me synced"
+          hint="This browser remembers your PubliBike login and fetches new rides when you visit, at most once a day. Our server never stores it. Anyone using this browser could use that login, so leave this off on shared devices. Stop any time on your stats page."
+          checked={keep}
+          onCheckedChange={setKeep}
+        />
+      </div>
       {err ? (
         <p id={ids.err} role="alert" className="rounded-xl bg-danger-soft px-4 py-2 text-danger-ink">
           {err}

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { NICKNAME_HINT, NICKNAME_RE } from '@/lib/nickname';
 import { clientIp, error, json, rateLimited, sameOrigin } from '@/server/http';
-import { createRider, importAndLogout, nicknameTaken, riderByPbId } from '@/server/riders';
+import { createRider, importWithToken, nicknameTaken, riderByPbId } from '@/server/riders';
 import { createSession } from '@/server/session';
 import { logout, userId } from '@/server/velospot';
 
@@ -12,16 +12,17 @@ const Body = z.object({
   agree: z.literal(true),
   nickname: z.string().trim(),
   isPublic: z.boolean(),
+  keep: z.boolean().default(false),
 });
 
-/** A new rider agreed: create them, import with the token from their browser, log it out. */
+/** A new rider agreed: create them, import with the token from their browser, log it out (unless `keep`). */
 export async function POST(req: Request) {
   if (!sameOrigin(req)) return error('Bad origin', 403);
   if (rateLimited(`consent:${clientIp(req)}`, 10, 15 * 60_000))
     return error('Too many attempts. Wait a few minutes.', 429);
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return error('Please tick the box to agree before we import anything.');
-  const { token, nickname, isPublic } = parsed.data;
+  const { token, nickname, isPublic, keep } = parsed.data;
   if (!NICKNAME_RE.test(nickname)) return error(`Nickname: ${NICKNAME_HINT}`);
   if (await nicknameTaken(nickname)) return error('That nickname is taken.', 409);
 
@@ -34,7 +35,7 @@ export async function POST(req: Request) {
   const existing = await riderByPbId(pbUserId);
   if (existing) {
     // Signed up in another tab meanwhile: just log in.
-    await logout(token);
+    if (!keep) await logout(token);
     await createSession(existing.id);
     return json({ next: '/me' });
   }
@@ -42,7 +43,7 @@ export async function POST(req: Request) {
   const riderId = await createRider({ pbUserId, nickname, isPublic });
   await createSession(riderId);
   try {
-    const r = await importAndLogout(riderId, token, true);
+    const r = await importWithToken(riderId, token, { full: true, keep });
     return json({ next: '/me', imported: r.added });
   } catch (e) {
     console.error('first import failed', e);

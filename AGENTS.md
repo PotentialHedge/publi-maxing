@@ -8,7 +8,9 @@
   `getUserDetails`.
 - **Never store a PubliBike token** on the server (DB, cookie, logs). The phone number and SMS
   code never reach the server. A token the browser hands over is used for one import and
-  logged out.
+  logged out, unless the rider opted in to daily sync: then their browser keeps it
+  (`src/lib/velospot-browser.ts`, `src/components/AutoSync.tsx`) and `/api/sync` uses it at
+  most once a day, still without storing it.
 - **Privacy:** public views only show riders with `is_public`, and route boards also need
   `show_on_routes`. Other people only ever get aggregates: no individual rides, records show
   the month (not the day), per-route counts are rough, and place aggregates need at least

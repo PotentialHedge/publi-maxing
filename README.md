@@ -24,7 +24,11 @@ See [docs/velospot-api.md](docs/velospot-api.md) for the PubliBike API we call.
 - **The login runs in the rider's browser.** The phone number and SMS code go straight to
   PubliBike and never reach our server. The browser hands the server the session token for
   one import; the server reads the history and logs the token out. No PubliBike token is
-  ever stored.
+  ever stored on the server.
+- **Daily sync is opt-in.** A rider who ticks "Keep me synced" has their browser keep the
+  token (localStorage) instead of logging it out; `AutoSync` hands it to `/api/sync` at most
+  once a day on a visit (the server enforces the gap too). Logging out, deleting the account
+  or switching sync off on `/me` logs it out at PubliBike.
 - **Opt-in, by nickname.** Public pages show nicknames and aggregates only, never names or
   phone numbers. Route records show the month, never the day or time; per-route ride counts are rough and
   only shown on routes at least three riders share. Riders can hide from

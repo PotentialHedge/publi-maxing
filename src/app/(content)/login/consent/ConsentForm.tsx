@@ -6,7 +6,7 @@ import { useId, useState, useSyncExternalStore } from 'react';
 import { Button } from '@/components/ui/Button';
 import { SwitchField } from '@/components/ui/Switch';
 import { NICKNAME_HINT } from '@/lib/nickname';
-import { dropHeldToken, forgetHeldToken, heldToken } from '@/lib/velospot-browser';
+import { dropHeldToken, forgetHeldToken, heldKeep, heldToken, keepForSync } from '@/lib/velospot-browser';
 
 const noSubscribe = () => () => {};
 
@@ -27,13 +27,15 @@ export function ConsentForm({ suggestion }: { suggestion: string }) {
     e.preventDefault();
     setErr(null);
     setBusy(true);
+    const keep = heldKeep();
     const res = await fetch('/api/consent', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token, agree, nickname, isPublic }),
+      body: JSON.stringify({ token, agree, nickname, isPublic, keep }),
     });
     const data = await res.json().catch(() => ({}));
-    // Created (or expired): the server has logged the token out, so let it go here too.
+    // Created: the server has logged the token out, or with daily sync left it for this browser.
+    if (res.ok && keep && token) await keepForSync(token);
     if (res.ok || res.status === 410) forgetHeldToken();
     if (res.status === 410) setExpired(true);
     if (!res.ok) {

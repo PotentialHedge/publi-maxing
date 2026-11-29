@@ -1,17 +1,18 @@
 import { z } from 'zod';
 import { clientIp, error, json, rateLimited, sameOrigin } from '@/server/http';
-import { importAndLogout, riderByPbId } from '@/server/riders';
+import { importWithToken, riderByPbId } from '@/server/riders';
 import { createSession } from '@/server/session';
 import { userId } from '@/server/velospot';
 
 export const maxDuration = 120;
 
-const TokenBody = z.object({ token: z.string().min(8).max(200) });
+const TokenBody = z.object({ token: z.string().min(8).max(200), keep: z.boolean().default(false) });
 
 /**
  * The browser has logged in to PubliBike and hands us its token. A returning rider gets
  * their new rides imported and is logged in; the token is logged out at PubliBike right
- * after. A new rider goes to the consent screen first, and the browser keeps the token.
+ * after (unless `keep`: daily sync, the browser keeps it). A new rider goes to the consent
+ * screen first, and the browser holds the token until then.
  */
 export async function POST(req: Request) {
   if (!sameOrigin(req)) return error('Bad origin', 403);
@@ -29,7 +30,9 @@ export async function POST(req: Request) {
 
   const rider = await riderByPbId(pbUserId);
   if (!rider) return json({ next: '/login/consent' });
-  await importAndLogout(rider.id, body.data.token, false).catch((e) => console.error('import', e));
+  await importWithToken(rider.id, body.data.token, { full: false, keep: body.data.keep }).catch((e) =>
+    console.error('import', e),
+  );
   await createSession(rider.id);
   return json({ next: '/me', done: true });
 }

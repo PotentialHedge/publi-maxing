@@ -1,7 +1,7 @@
 /**
  * The few read-only velospot calls our server makes (docs/velospot-api.md), with a token
  * the rider's browser hands us for one import. The token is never stored: callers log it
- * out when done. The login itself runs in the browser (`src/lib/velospot-browser.ts`).
+ * out when done, unless the rider opted in to daily sync (their browser keeps it). The login itself runs in the browser (`src/lib/velospot-browser.ts`).
  * Nothing here may rent, unlock, pay or change an account.
  */
 import { z } from 'zod';

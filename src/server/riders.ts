@@ -35,12 +35,15 @@ export async function createRider(input: { pbUserId: string; nickname: string; i
   return id;
 }
 
-/** Imports with a token the browser handed us, then logs it out at velospot. We never store it. */
-export async function importAndLogout(riderId: string, token: string, full: boolean) {
+/**
+ * Imports with a token the browser handed us. We never store it: it is logged out at velospot
+ * after the import, unless `keep` (the rider opted in to daily sync and their browser keeps it).
+ */
+export async function importWithToken(riderId: string, token: string, opts: { full: boolean; keep: boolean }) {
   try {
-    return await importHistory(riderId, token, { stopWhenKnown: !full });
+    return await importHistory(riderId, token, { stopWhenKnown: !opts.full });
   } finally {
-    await logout(token);
+    if (!opts.keep) await logout(token);
   }
 }
 
