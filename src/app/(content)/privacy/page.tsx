@@ -23,11 +23,14 @@ export default function Privacy() {
       </ul>
       <p>
         We don&rsquo;t store your name, email, address, payment details or PubliBike login. Your phone number and SMS
-        code go from your browser straight to PubliBike, so our server never sees them. The PubliBike session your
-        browser hands us is used for one import and logged out right after. If you tick &ldquo;Keep me synced&rdquo;,
-        your browser (not our server) keeps that session and hands it to us again at most once a day, when you visit, to
-        read new rides. Logging out, deleting your account or switching sync off logs it out at PubliBike. We use no ad
-        trackers.
+        code go from your browser straight to PubliBike, so our server never sees them. Your PubliBike login never
+        leaves your device either: your browser fetches your rides from PubliBike and proves them to us with TLSNotary,
+        a cryptographic proof that shows us the rides but hides the login. To check that proof our server briefly sees
+        your PubliBike profile as PubliBike sends it (name, email and so on), keeps only your account id and throws the
+        rest away. With &ldquo;Keep me synced&rdquo; (on unless you switch it off) your browser keeps the login and
+        proves new rides at most once a day when you visit. Anyone with access to that browser could use the login, so
+        switch it off on shared devices. Logging out, deleting your account or switching sync off logs it out at
+        PubliBike. We use no ad trackers.
       </p>
       <h2>Analytics</h2>
       <p>

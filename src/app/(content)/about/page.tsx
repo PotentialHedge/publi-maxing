@@ -28,10 +28,15 @@ export default function About() {
           both straight to PubliBike; they never pass through our server.
         </li>
         <li>
-          Your browser hands us the resulting PubliBike session once. We use it to read your ride history (read-only
-          calls: we can&rsquo;t and don&rsquo;t rent, unlock or pay for anything), then log it out at PubliBike. We
-          never store it. To fetch new rides, log in again, or tick &ldquo;Keep me synced&rdquo;: then your browser
-          keeps the session and hands it to us at most once a day when you visit.
+          Your PubliBike login never leaves your device. Your browser reads your ride history from PubliBike itself
+          (read-only calls: nothing can rent, unlock or pay for anything) and proves it to us with a cryptographic proof
+          (<a href="https://tlsnotary.org">TLSNotary</a>): our server relays the encrypted connection, then checks that
+          the rides really came from PubliBike, while the login stays hidden from it.
+        </li>
+        <li>
+          With &ldquo;Keep me synced&rdquo; (on unless you switch it off) your browser keeps the login and does this
+          again when you visit, at most once a day. Switching it off, logging out or deleting your account logs it out
+          at PubliBike.
         </li>
         <li>You can delete everything from your stats page at any time.</li>
         <li>

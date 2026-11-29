@@ -7,10 +7,11 @@ Base URL: `https://velospot.info/customer/public/api`. CORS is `*`. Responses in
 `x-ratelimit-limit: 500` (per window, per client IP). A `laravel_session` cookie comes
 back on every call; nothing needs it.
 
-The login calls (`loginProcess`, `verifyOtpCode`) run in the rider's browser
-(`src/lib/velospot-browser.ts`); the rest run on our server (`src/server/velospot.ts`)
-with the token the browser hands over, which is logged out after the import and never
-stored (with opt-in daily sync the browser keeps it and hands it over once a day). Browsers can't set `User-Agent`, so login calls carry the browser's own.
+Every call runs in the rider's browser. The login calls (`loginProcess`, `verifyOtpCode`,
+`logoutProcess`) go straight to velospot (`src/lib/velospot-browser.ts`). `getUserDetails` and
+`getUserRideHistory` go over one TLS connection relayed by our verifier, inside a TLSNotary
+proof with the token hidden (`src/lib/tlsn-proof.ts`, `services/tlsn-verifier`). Our server
+never sees the token. Browsers can't set `User-Agent`, so calls carry the browser's own.
 
 **We only ever call the endpoints below.** Never billing, unlock, rent or account
 changes (see "Privacy and PubliBike's terms" in the README).
@@ -27,14 +28,16 @@ changes (see "Privacy and PubliBike's terms" in the README).
 All authenticated calls send the header `AuthenticationToken: <authenticationToken>`.
 
 - `GET /pbvsng/session`: 401 when the token is no longer valid.
-- `POST /pbvsng/logoutProcess`: invalidates the token. We call it after every import, except
-  for riders on daily sync (then when they stop syncing, log out or delete their account).
+- `POST /pbvsng/logoutProcess`: invalidates the token. The browser calls it after the import
+  when daily sync is off, and when a rider stops syncing, logs out or deletes their account.
+- A connection stays open after a 401 (`Connection: keep-alive` is honoured), so several
+  calls fit in one proof.
 
 ## User
 
 `GET /pbvsng/getUserDetails` returns `id`, `firstName`, `lastName`, `email`, `phoneNumber`,
-`language`, `subscriptionList`, payment and access-media fields, … We keep **only `id`**
-(as `riders.pb_user_id`) and never store the rest.
+`language`, `subscriptionList`, payment and access-media fields, … The verifier reads the
+top-level **`id`** (as `riders.pb_user_id`) and drops the rest; it is never stored or logged.
 
 ## Ride history
 

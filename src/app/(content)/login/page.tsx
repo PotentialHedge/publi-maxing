@@ -29,8 +29,8 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
       <h1 className="text-center text-4xl font-bold">Log in to max</h1>
       <p className="mt-3 text-center text-muted">
         Use the phone number of your PubliBike account. Your browser logs in to PubliBike directly: the number and the
-        SMS code never reach our server. We read your ride history once, then log that session out (unless you ask to
-        stay synced). Nothing is imported until you agree on the next screen.
+        SMS code never reach our server, and neither does your PubliBike login: your browser proves your rides to us
+        with a cryptographic proof. Nothing is imported until you agree on the next screen.
       </p>
       <p role="note" className="mt-4 rounded-card bg-surface-2 px-4 py-3 text-center text-sm">
         <strong>This is not the PubliBike website.</strong> publimaxxing is an independent fan project, not affiliated

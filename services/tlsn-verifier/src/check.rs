@@ -77,7 +77,8 @@ pub fn check(
             401 | 403 => return Err(Reject::Expired),
             s => return Err(Reject::Upstream(s)),
         }
-        let json: Value = serde_json::from_slice(&body).map_err(|_| Reject::Bad("response is not JSON"))?;
+        let json: Value =
+            serde_json::from_slice(&body).map_err(|_| Reject::Bad("response is not JSON"))?;
         match *call {
             Call::UserDetails => {
                 let id = match json.get("id") {
@@ -94,11 +95,18 @@ pub fn check(
                 if rides.len() > limit as usize {
                     return Err(Reject::Bad("ride page too long"));
                 }
-                pages.push(Page { offset, limit, rides });
+                pages.push(Page {
+                    offset,
+                    limit,
+                    rides,
+                });
             }
         }
     }
-    Ok(Proven { pb_user_id: pb_user_id.ok_or(Reject::Bad("no user id"))?, pages })
+    Ok(Proven {
+        pb_user_id: pb_user_id.ok_or(Reject::Bad("no user id"))?,
+        pages,
+    })
 }
 
 /// The unrevealed ranges of `0..len`.
@@ -184,14 +192,18 @@ fn parse_requests(mut sent: &[u8]) -> Result<Vec<Call>, Reject> {
 }
 
 fn parse_path(path: &str) -> Result<Call, Reject> {
-    let rest = path.strip_prefix(BASE).ok_or(Reject::Bad("path not allowed"))?;
+    let rest = path
+        .strip_prefix(BASE)
+        .ok_or(Reject::Bad("path not allowed"))?;
     if rest == "/getUserDetails" {
         return Ok(Call::UserDetails);
     }
     let q = rest
         .strip_prefix("/getUserRideHistory?paginationOffset=")
         .ok_or(Reject::Bad("path not allowed"))?;
-    let (offset, limit) = q.split_once("&paginationLimit=").ok_or(Reject::Bad("path not allowed"))?;
+    let (offset, limit) = q
+        .split_once("&paginationLimit=")
+        .ok_or(Reject::Bad("path not allowed"))?;
     let num = |s: &str| {
         (!s.is_empty() && s.len() <= 7 && s.bytes().all(|b| b.is_ascii_digit()))
             .then(|| s.parse::<u32>().ok())
@@ -220,11 +232,15 @@ fn parse_responses(mut recv: &[u8]) -> Result<Vec<(u16, Vec<u8>)>, Reject> {
         let mut chunked = false;
         for h in res.headers.iter() {
             if h.name.eq_ignore_ascii_case("content-length") {
-                let v = std::str::from_utf8(h.value).ok().and_then(|v| v.trim().parse::<usize>().ok());
+                let v = std::str::from_utf8(h.value)
+                    .ok()
+                    .and_then(|v| v.trim().parse::<usize>().ok());
                 length = Some(v.ok_or(Reject::Bad("bad content-length"))?);
             } else if h.name.eq_ignore_ascii_case("transfer-encoding") {
                 chunked = h.value.eq_ignore_ascii_case(b"chunked");
-            } else if h.name.eq_ignore_ascii_case("content-encoding") && !h.value.eq_ignore_ascii_case(b"identity") {
+            } else if h.name.eq_ignore_ascii_case("content-encoding")
+                && !h.value.eq_ignore_ascii_case(b"identity")
+            {
                 return Err(Reject::Bad("compressed response"));
             }
         }
@@ -306,7 +322,10 @@ mod tests {
     }
 
     fn ok(body: &str) -> String {
-        format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}", body.len())
+        format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+            body.len()
+        )
     }
 
     fn chunked(body: &str) -> String {
@@ -319,7 +338,11 @@ mod tests {
     }
 
     fn sent_two() -> String {
-        req("/getUserDetails", false) + &req("/getUserRideHistory?paginationOffset=0&paginationLimit=100", true)
+        req("/getUserDetails", false)
+            + &req(
+                "/getUserRideHistory?paginationOffset=0&paginationLimit=100",
+                true,
+            )
     }
 
     fn all(len: usize) -> Vec<Range<usize>> {
@@ -334,14 +357,22 @@ mod tests {
         let p = check(&sent, &sa, recv.as_bytes(), &all(recv.len())).unwrap();
         assert_eq!(p.pb_user_id, "4711", "the top-level id, not a nested one");
         assert_eq!(p.pages.len(), 1);
-        assert_eq!((p.pages[0].offset, p.pages[0].limit, p.pages[0].rides.len()), (0, 100, 2));
+        assert_eq!(
+            (p.pages[0].offset, p.pages[0].limit, p.pages[0].rides.len()),
+            (0, 100, 2)
+        );
     }
 
     #[test]
     fn string_ids() {
         let (sent, sa) = hide_tokens(&sent_two());
         let recv = ok(r#"{"id":"abc-1"}"#) + &ok("[]");
-        assert_eq!(check(&sent, &sa, recv.as_bytes(), &all(recv.len())).unwrap().pb_user_id, "abc-1");
+        assert_eq!(
+            check(&sent, &sa, recv.as_bytes(), &all(recv.len()))
+                .unwrap()
+                .pb_user_id,
+            "abc-1"
+        );
     }
 
     #[test]
@@ -354,7 +385,11 @@ mod tests {
         sa = sa
             .into_iter()
             .flat_map(|r| {
-                if r.contains(&i) { vec![r.start..i, i + 5..r.end] } else { vec![r] }
+                if r.contains(&i) {
+                    vec![r.start..i, i + 5..r.end]
+                } else {
+                    vec![r]
+                }
             })
             .collect();
         let recv = ok(r#"{"id":1}"#) + &ok("[]");
@@ -378,20 +413,44 @@ mod tests {
     #[test]
     fn rejects_other_calls_and_methods() {
         for bad in [
-            req("/rentBike", false) + &req("/getUserRideHistory?paginationOffset=0&paginationLimit=10", true),
-            req("/getUserDetails", false) + &req("/getUserRideHistory?paginationOffset=0&paginationLimit=500", true),
-            req("/getUserDetails", false) + &req("/getUserRideHistory?paginationOffset=0&paginationLimit=10&x=1", true),
+            req("/rentBike", false)
+                + &req(
+                    "/getUserRideHistory?paginationOffset=0&paginationLimit=10",
+                    true,
+                ),
+            req("/getUserDetails", false)
+                + &req(
+                    "/getUserRideHistory?paginationOffset=0&paginationLimit=500",
+                    true,
+                ),
+            req("/getUserDetails", false)
+                + &req(
+                    "/getUserRideHistory?paginationOffset=0&paginationLimit=10&x=1",
+                    true,
+                ),
             req("/getUserDetails", true),
-            req("/getUserRideHistory?paginationOffset=0&paginationLimit=10", false) + &req("/getUserDetails", true),
+            req(
+                "/getUserRideHistory?paginationOffset=0&paginationLimit=10",
+                false,
+            ) + &req("/getUserDetails", true),
             req("/getUserDetails", false).replace("GET", "POST")
-                + &req("/getUserRideHistory?paginationOffset=0&paginationLimit=10", true),
+                + &req(
+                    "/getUserRideHistory?paginationOffset=0&paginationLimit=10",
+                    true,
+                ),
             req("/getUserDetails", false).replace("velospot.info", "evil.example")
-                + &req("/getUserRideHistory?paginationOffset=0&paginationLimit=10", true),
+                + &req(
+                    "/getUserRideHistory?paginationOffset=0&paginationLimit=10",
+                    true,
+                ),
         ] {
             let (sent, sa) = hide_tokens(&bad);
             let recv = ok(r#"{"id":1}"#) + &ok("[]");
             assert!(
-                matches!(check(&sent, &sa, recv.as_bytes(), &all(recv.len())), Err(Reject::Bad(_))),
+                matches!(
+                    check(&sent, &sa, recv.as_bytes(), &all(recv.len())),
+                    Err(Reject::Bad(_))
+                ),
                 "should reject:\n{bad}"
             );
         }
@@ -411,13 +470,20 @@ mod tests {
     #[test]
     fn expired_token() {
         let (sent, sa) = hide_tokens(&sent_two());
-        let recv = "HTTP/1.1 401 Unauthorized\r\nContent-Length: 2\r\n\r\n{}".to_string() + &ok("[]");
-        assert_eq!(check(&sent, &sa, recv.as_bytes(), &all(recv.len())), Err(Reject::Expired));
+        let recv =
+            "HTTP/1.1 401 Unauthorized\r\nContent-Length: 2\r\n\r\n{}".to_string() + &ok("[]");
+        assert_eq!(
+            check(&sent, &sa, recv.as_bytes(), &all(recv.len())),
+            Err(Reject::Expired)
+        );
     }
 
     #[test]
     fn holes_are_the_complement() {
-        assert_eq!(holes(10, &[0..2, 4..6]).collect::<Vec<_>>(), vec![2..4, 6..10]);
+        assert_eq!(
+            holes(10, &[0..2, 4..6]).collect::<Vec<_>>(),
+            vec![2..4, 6..10]
+        );
         assert_eq!(holes(4, &[0..4]).count(), 0);
         assert_eq!(holes(3, &[]).collect::<Vec<_>>(), vec![0..3]);
     }

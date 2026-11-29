@@ -2,7 +2,7 @@ import { eq, sql } from 'drizzle-orm';
 import { db, schema, type Db } from '@/db';
 import { parseRide, type StationIndex } from './parse';
 import { stationIndex } from './stations';
-import { rideHistory, type VelospotRide } from './velospot';
+import { parseRides, type VelospotRide } from './velospot-ride';
 
 /** Upserts parsed rides for one rider. Returns how many were new. */
 export async function storeRides(riderId: string, rides: VelospotRide[], st: StationIndex, d: Db = db()) {
@@ -20,26 +20,33 @@ export async function storeRides(riderId: string, rides: VelospotRide[], st: Sta
   return inserted.filter((r) => r.isNew).length;
 }
 
+export type ProvenPage = { offset: number; limit: number; rides: unknown[] };
+
 /**
- * Pulls a rider's whole history (or, with `stopWhenKnown`, only until a page brings
- * nothing new: history is newest first) and records the run.
+ * Stores ride pages that came in a TLSNotary proof (newest first) and records the run.
+ * `more`: the last page was full and still brought new rides, so the browser should
+ * prove the next pages (history is newest first, so a page with nothing new means we
+ * are caught up).
  */
-export async function importHistory(
+export async function importPages(
   riderId: string,
-  token: string,
-  opts: { stopWhenKnown?: boolean } = {},
+  pages: ProvenPage[],
   d: Db = db(),
-): Promise<{ seen: number; added: number }> {
+): Promise<{ seen: number; added: number; more: boolean; nextOffset: number }> {
   const [run] = await d.insert(schema.importRuns).values({ riderId }).returning({ id: schema.importRuns.id });
   let seen = 0;
   let added = 0;
+  let more = false;
+  let nextOffset = 0;
   try {
     const st = await stationIndex(d);
-    for await (const page of rideHistory(token)) {
-      seen += page.length;
-      const n = await storeRides(riderId, page, st, d);
+    for (const page of [...pages].sort((a, b) => a.offset - b.offset)) {
+      const rides = parseRides(page.rides);
+      seen += page.rides.length;
+      const n = await storeRides(riderId, rides, st, d);
       added += n;
-      if (opts.stopWhenKnown && n === 0 && page.length > 0) break;
+      nextOffset = page.offset + page.limit;
+      more = page.rides.length === page.limit && n > 0;
     }
     await d
       .update(schema.importRuns)
@@ -49,7 +56,7 @@ export async function importHistory(
       .update(schema.riders)
       .set({ lastImportAt: sql`now()` })
       .where(eq(schema.riders.id, riderId));
-    return { seen, added };
+    return { seen, added, more, nextOffset };
   } catch (err) {
     await d
       .update(schema.importRuns)

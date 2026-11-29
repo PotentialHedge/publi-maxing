@@ -9,7 +9,7 @@ import { pool } from '@/db';
 import { storeRides } from '@/server/importer';
 import { createRider, riderByPbId } from '@/server/riders';
 import { stationIndex } from '@/server/stations';
-import { RideSchema } from '@/server/velospot';
+import { RideSchema } from '@/server/velospot-ride';
 
 async function main() {
   if (process.env.NODE_ENV === 'production') throw new Error('dev only');

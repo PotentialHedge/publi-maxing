@@ -10,7 +10,7 @@ import { storeRides } from '@/server/importer';
 import { createRider } from '@/server/riders';
 import { stationIndex } from '@/server/stations';
 import { randomNickname } from '@/lib/nickname';
-import type { VelospotRide } from '@/server/velospot';
+import type { VelospotRide } from '@/server/velospot-ride';
 import { haversineM } from '@/lib/geo';
 
 function zurichLocal(d: Date) {

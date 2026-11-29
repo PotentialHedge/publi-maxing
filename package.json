@@ -4,8 +4,8 @@
   "private": true,
   "scripts": {
     "copy:maplibre": "node -e \"const fs=require('fs');fs.mkdirSync('public/maplibre',{recursive:true});for(const f of ['maplibre-gl-worker.mjs','maplibre-gl-shared.mjs'])fs.copyFileSync('node_modules/maplibre-gl/dist/'+f,'public/maplibre/'+f)\"",
-    "predev": "npm run -s copy:maplibre",
-    "prebuild": "npm run -s copy:maplibre",
+    "predev": "npm run -s copy:maplibre && npm run -s tlsn:fetch",
+    "prebuild": "npm run -s copy:maplibre && npm run -s tlsn:fetch",
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
@@ -21,7 +21,8 @@
     "worker": "tsx scripts/worker.ts",
     "tokens:revoke": "tsx scripts/revoke-stored-tokens.ts",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "tlsn:fetch": "node scripts/tlsn-wasm-fetch.mjs"
   },
   "dependencies": {
     "@radix-ui/react-dialog": "^1.3.1",

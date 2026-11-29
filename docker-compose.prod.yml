@@ -10,7 +10,7 @@
 #   docker compose -f docker-compose.prod.yml --env-file .env.production --profile tools build
 #   docker compose -f docker-compose.prod.yml --env-file .env.production up -d postgres
 #   docker compose -f docker-compose.prod.yml --env-file .env.production run --rm tools
-#   docker compose -f docker-compose.prod.yml --env-file .env.production up -d app worker
+#   docker compose -f docker-compose.prod.yml --env-file .env.production up -d app worker tlsn-verifier
 
 name: publimaxing
 
@@ -82,6 +82,36 @@ services:
       - traefik.http.middlewares.publimaxing-ratelimit.ratelimit.burst=60
       - traefik.http.middlewares.publimaxing-ratelimit.ratelimit.period=1s
       - traefik.http.middlewares.publimaxing-ratelimit.ratelimit.sourcecriterion.requestheadername=Cf-Connecting-Ip
+
+  # TLSNotary verifier for ride sync (services/tlsn-verifier). Browsers reach it at
+  # wss://<host>/tlsn-verifier; it relays their TLS connection to velospot.info, checks the
+  # proof and hands the rides to `app` over the internal network. Never sees a token.
+  tlsn-verifier:
+    build:
+      context: services/tlsn-verifier
+      args:
+        GIT_COMMIT: ${GIT_COMMIT:-unknown}
+    image: publimaxing-tlsn-verifier:${GIT_COMMIT:-latest}
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      ALLOWED_ORIGINS: ${APP_URL}
+      APP_INTERNAL_URL: http://app:3000
+      TLSN_SHARED_SECRET: ${TLSN_SHARED_SECRET}
+      MAX_SESSIONS: ${TLSN_MAX_SESSIONS:-4}
+    depends_on:
+      - app
+    networks:
+      - default
+      - web
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=web
+      - traefik.http.routers.publimaxing-tlsn.rule=Host(`publi.potentialhedge.com`) && PathPrefix(`/tlsn-verifier`)
+      - traefik.http.routers.publimaxing-tlsn.entrypoints=websecure
+      - traefik.http.routers.publimaxing-tlsn.tls=true
+      - traefik.http.routers.publimaxing-tlsn.middlewares=publimaxing-headers
+      - traefik.http.services.publimaxing-tlsn.loadbalancer.server.port=7047
 
   # Daily station refresh.
   worker:

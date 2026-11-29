@@ -21,4 +21,5 @@ set_if_empty() {
 
 set_if_empty POSTGRES_PASSWORD "$(openssl rand -hex 32)"
 set_if_empty APP_SECRET "$(openssl rand -base64 32)"
+set_if_empty TLSN_SHARED_SECRET "$(openssl rand -hex 32)"
 set_if_empty DATABASE_URL "postgres://$(get POSTGRES_USER):$(get POSTGRES_PASSWORD)@postgres:5432/$(get POSTGRES_DB)"

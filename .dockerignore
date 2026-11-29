@@ -9,3 +9,5 @@ next-env.d.ts
 coverage
 /private
 .git
+**/target
+public/tlsn

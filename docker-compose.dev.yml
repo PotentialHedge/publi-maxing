@@ -30,5 +30,20 @@ services:
     volumes:
       - ./osrm-data:/data:ro
 
+  # TLSNotary verifier for ride sync, for `next dev` on the host (TLSN_VERIFIER_URL in .env).
+  # Or run it natively: cd services/tlsn-verifier && cargo run --release (same env).
+  #   docker compose -f docker-compose.dev.yml --profile sync up -d tlsn-verifier
+  tlsn-verifier:
+    build: services/tlsn-verifier
+    profiles: [sync]
+    environment:
+      ALLOWED_ORIGINS: http://localhost:3000
+      APP_INTERNAL_URL: http://host.docker.internal:3000
+      TLSN_SHARED_SECRET: ${TLSN_SHARED_SECRET}
+    extra_hosts:
+      - host.docker.internal:host-gateway
+    ports:
+      - '127.0.0.1:7047:7047'
+
 volumes:
   pgdata:

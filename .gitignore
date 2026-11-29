@@ -12,3 +12,4 @@ public/maplibre
 
 # Local OSRM router data (scripts/osrm-prepare.sh)
 /osrm-data/
+public/tlsn

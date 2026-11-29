@@ -6,18 +6,23 @@ import { useId, useState, useSyncExternalStore } from 'react';
 import { Button } from '@/components/ui/Button';
 import { SwitchField } from '@/components/ui/Switch';
 import { NICKNAME_HINT } from '@/lib/nickname';
-import { dropHeldToken, forgetHeldToken, heldKeep, heldToken, keepForSync } from '@/lib/velospot-browser';
+import { proofErrorText, proveHistory } from '@/lib/tlsn-browser';
+import { dropHeldLogin, forgetHeldLogin, heldLogin, settle } from '@/lib/velospot-browser';
 
 const noSubscribe = () => () => {};
+// A string snapshot, so useSyncExternalStore sees a stable value.
+const heldLoginRaw = () => JSON.stringify(heldLogin());
+const parse = (raw: string) => JSON.parse(raw) as ReturnType<typeof heldLogin>;
 
 export function ConsentForm({ suggestion }: { suggestion: string }) {
   const router = useRouter();
   const [nickname, setNickname] = useState(suggestion);
   const [isPublic, setPublic] = useState(true);
-  // The PubliBike token lives in this tab (sessionStorage), never on our server.
-  const held = useSyncExternalStore(noSubscribe, heldToken, () => undefined);
+  // The PubliBike login lives in this tab (sessionStorage), never on our server.
+  const held = useSyncExternalStore(noSubscribe, heldLoginRaw, () => undefined);
   const [expired, setExpired] = useState(false);
-  const token = expired ? null : held;
+  const pending = expired || held === undefined ? (held === undefined ? undefined : null) : parse(held);
+  const [progress, setProgress] = useState<string | null>(null);
   const [agree, setAgree] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -25,37 +30,46 @@ export function ConsentForm({ suggestion }: { suggestion: string }) {
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (!pending) return;
     setErr(null);
     setBusy(true);
-    const keep = heldKeep();
     const res = await fetch('/api/consent', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token, agree, nickname, isPublic, keep }),
+      body: JSON.stringify({ ticket: pending.ticket, agree, nickname, isPublic }),
     });
     const data = await res.json().catch(() => ({}));
-    // Created: the server has logged the token out, or with daily sync left it for this browser.
-    if (res.ok && keep && token) await keepForSync(token);
-    if (res.ok || res.status === 410) forgetHeldToken();
-    if (res.status === 410) setExpired(true);
+    if (res.status === 410) {
+      await dropHeldLogin();
+      setExpired(true);
+    }
     if (!res.ok) {
       setErr(data.error ?? 'Something went wrong.');
       setBusy(false);
       return;
     }
-    router.push(data.next);
+    // The account exists now: prove the whole ride history, a few pages per proof.
+    setProgress('Proving your rides to us… the login stays on this device.');
+    const r = await proveHistory(pending.token, {
+      pagesPerProof: 5,
+      maxProofs: 40,
+      onProgress: (n) => setProgress(`Imported ${n} rides so far…`),
+    });
+    await settle(pending.token, pending.keep);
+    forgetHeldLogin();
+    router.push(r.ok ? data.next : `/me?import=failed&why=${encodeURIComponent(proofErrorText(r.error))}`);
     router.refresh();
   }
 
   async function onCancel() {
     setBusy(true);
-    await dropHeldToken();
+    await dropHeldLogin();
     router.push('/');
     router.refresh();
   }
 
-  if (token === undefined) return null;
-  if (token === null) {
+  if (pending === undefined) return null;
+  if (pending === null) {
     return (
       <div className="mt-6 rounded-card bg-surface-2 p-5 text-center">
         <p className="font-bold">No PubliBike login in this tab</p>
@@ -128,8 +142,13 @@ export function ConsentForm({ suggestion }: { suggestion: string }) {
         </p>
       ) : null}
       <Button type="submit" size="lg" className="w-full" disabled={busy || !agree}>
-        {busy ? 'Importing your rides… (up to a minute)' : 'Import my rides'}
+        {busy ? 'Importing your rides… (up to a few minutes)' : 'Import my rides'}
       </Button>
+      {progress ? (
+        <p role="status" className="text-center text-sm text-muted">
+          {progress}
+        </p>
+      ) : null}
       <Button type="button" variant="ghost" className="w-full" disabled={busy} onClick={onCancel}>
         Cancel, import nothing
       </Button>

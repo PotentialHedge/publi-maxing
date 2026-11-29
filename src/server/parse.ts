@@ -1,6 +1,6 @@
 import { haversineM } from '@/lib/geo';
 import { parseZurich } from '@/lib/time';
-import type { VelospotRide } from './velospot';
+import type { VelospotRide } from './velospot-ride';
 
 export type StationLite = { id: string; name: string; lat: number; lon: number };
 export type StationIndex = { byId: Map<string, StationLite>; byName: Map<string, StationLite> };

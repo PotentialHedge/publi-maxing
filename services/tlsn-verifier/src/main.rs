@@ -79,14 +79,24 @@ async fn main() -> Result<()> {
 
     let env = |k: &str| std::env::var(k).with_context(|| format!("{k} is not set"));
     let state = AppState {
-        allowed_origins: Arc::new(env("ALLOWED_ORIGINS")?.split(',').map(|s| s.trim().to_string()).collect()),
+        allowed_origins: Arc::new(
+            env("ALLOWED_ORIGINS")?
+                .split(',')
+                .map(|s| s.trim().to_string())
+                .collect(),
+        ),
         app_url: Arc::new(env("APP_INTERNAL_URL")?.trim_end_matches('/').to_string()),
         secret: Arc::new(env("TLSN_SHARED_SECRET")?),
         slots: Arc::new(Semaphore::new(
-            std::env::var("MAX_SESSIONS").ok().and_then(|v| v.parse().ok()).unwrap_or(4),
+            std::env::var("MAX_SESSIONS")
+                .ok()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(4),
         )),
         hits: Arc::default(),
-        http: reqwest::Client::builder().timeout(Duration::from_secs(60)).build()?,
+        http: reqwest::Client::builder()
+            .timeout(Duration::from_secs(60))
+            .build()?,
     };
     if state.secret.len() < 32 {
         bail!("TLSN_SHARED_SECRET must be at least 32 characters");
@@ -96,10 +106,16 @@ async fn main() -> Result<()> {
         .route("/tlsn-verifier", get(upgrade))
         .route("/healthz", get(|| async { "ok" }))
         .with_state(state);
-    let addr: SocketAddr = std::env::var("LISTEN").unwrap_or_else(|_| "0.0.0.0:7047".into()).parse()?;
+    let addr: SocketAddr = std::env::var("LISTEN")
+        .unwrap_or_else(|_| "0.0.0.0:7047".into())
+        .parse()?;
     info!("listening on {addr}");
     let listener = tokio::net::TcpListener::bind(addr).await?;
-    axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>()).await?;
+    axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .await?;
     Ok(())
 }
 
@@ -109,7 +125,10 @@ async fn upgrade(
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
     State(st): State<AppState>,
 ) -> Response {
-    let origin = headers.get("origin").and_then(|v| v.to_str().ok()).unwrap_or("");
+    let origin = headers
+        .get("origin")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("");
     if !st.allowed_origins.iter().any(|o| o == origin) {
         return (StatusCode::FORBIDDEN, "bad origin").into_response();
     }
@@ -124,7 +143,8 @@ async fn upgrade(
     if rate_limited(&st, &ip) {
         return (StatusCode::TOO_MANY_REQUESTS, "too many proofs").into_response();
     }
-    ws.max_message_size(4 << 20).on_upgrade(move |socket| serve(socket, st))
+    ws.max_message_size(4 << 20)
+        .on_upgrade(move |socket| serve(socket, st))
 }
 
 fn rate_limited(st: &AppState, ip: &str) -> bool {
@@ -147,7 +167,11 @@ fn rate_limited(st: &AppState, ip: &str) -> bool {
 async fn serve(socket: WebSocket, st: AppState) {
     let (mut sink, mut stream) = socket.split();
     let Ok(_slot) = st.slots.clone().try_acquire_owned() else {
-        let _ = sink.send(Message::Text(json!({"ok": false, "error": "busy"}).to_string().into())).await;
+        let _ = sink
+            .send(Message::Text(
+                json!({"ok": false, "error": "busy"}).to_string().into(),
+            ))
+            .await;
         let _ = sink.close().await;
         return;
     };
@@ -200,15 +224,20 @@ async fn serve(socket: WebSocket, st: AppState) {
     });
 
     let started = Instant::now();
-    let answer = match tokio::time::timeout(SESSION_TIMEOUT, prove_and_hand_over(tlsn_io, &st)).await {
-        Ok(Ok(v)) => v,
-        Ok(Err(e)) => {
-            warn!("proof failed: {e:#}");
-            json!({"ok": false, "error": "failed"})
-        }
-        Err(_) => json!({"ok": false, "error": "timeout"}),
-    };
-    info!(ok = answer["ok"].as_bool(), secs = started.elapsed().as_secs_f32(), "session done");
+    let answer =
+        match tokio::time::timeout(SESSION_TIMEOUT, prove_and_hand_over(tlsn_io, &st)).await {
+            Ok(Ok(v)) => v,
+            Ok(Err(e)) => {
+                warn!("proof failed: {e:#}");
+                json!({"ok": false, "error": "failed"})
+            }
+            Err(_) => json!({"ok": false, "error": "timeout"}),
+        };
+    info!(
+        ok = answer["ok"].as_bool(),
+        secs = started.elapsed().as_secs_f32(),
+        "session done"
+    );
     let _ = text_tx.send(answer.to_string()).await;
     let _ = outbound.await;
     inbound.abort();
@@ -251,8 +280,11 @@ async fn verify(io: tokio::io::DuplexStream) -> Result<Result<check::Proven, Rej
     let (driver, mut handle) = session.split();
     let driver_task = tokio::spawn(driver);
 
-    let verifier =
-        handle.new_verifier(VerifierConfig::builder().root_store(RootCertStore::mozilla()).build()?)?;
+    let verifier = handle.new_verifier(
+        VerifierConfig::builder()
+            .root_store(RootCertStore::mozilla())
+            .build()?,
+    )?;
     let verifier = match verifier.commit().await? {
         VerifierCommitStart::Proxy(v) => {
             if v.config().server_name().as_str() != HOST {
@@ -262,7 +294,11 @@ async fn verify(io: tokio::io::DuplexStream) -> Result<Result<check::Proven, Rej
             // We only ever connect to velospot.info, whatever the prover says.
             let tcp = TcpStream::connect((HOST, 443)).await?;
             tcp.set_nodelay(true)?;
-            let tcp = Capped { inner: tcp, read: 0, written: 0 };
+            let tcp = Capped {
+                inner: tcp,
+                read: 0,
+                written: 0,
+            };
             v.accept().await?.run(tcp.compat()).await?
         }
         VerifierCommitStart::Mpc(v) => {
@@ -277,7 +313,14 @@ async fn verify(io: tokio::io::DuplexStream) -> Result<Result<check::Proven, Rej
         v.close().await?;
         bail!("server name not revealed");
     }
-    let (VerifierOutput { server_name, transcript, .. }, verifier) = verifier.accept().await?;
+    let (
+        VerifierOutput {
+            server_name,
+            transcript,
+            ..
+        },
+        verifier,
+    ) = verifier.accept().await?;
     verifier.close().await?;
     handle.close();
     driver_task.await??;
@@ -306,7 +349,11 @@ fn too_much() -> std::io::Error {
 }
 
 impl AsyncRead for Capped {
-    fn poll_read(mut self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &mut ReadBuf<'_>) -> Poll<std::io::Result<()>> {
+    fn poll_read(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &mut ReadBuf<'_>,
+    ) -> Poll<std::io::Result<()>> {
         let before = buf.filled().len();
         let r = Pin::new(&mut self.inner).poll_read(cx, buf);
         self.read += (buf.filled().len() - before) as u64;
@@ -318,7 +365,11 @@ impl AsyncRead for Capped {
 }
 
 impl AsyncWrite for Capped {
-    fn poll_write(mut self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &[u8]) -> Poll<std::io::Result<usize>> {
+    fn poll_write(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &[u8],
+    ) -> Poll<std::io::Result<usize>> {
         if self.written + buf.len() as u64 > MAX_TO_SERVER {
             return Poll::Ready(Err(too_much()));
         }

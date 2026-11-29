@@ -9,7 +9,7 @@ import { MeActions, Settings } from './Settings';
 export const metadata: Metadata = { title: 'My stats' };
 export const dynamic = 'force-dynamic';
 
-export default async function MePage({ searchParams }: { searchParams: Promise<{ import?: string }> }) {
+export default async function MePage({ searchParams }: { searchParams: Promise<{ import?: string; why?: string }> }) {
   const rider = await currentRider();
   if (!rider) redirect('/login');
   const sp = await searchParams;
@@ -23,7 +23,8 @@ export default async function MePage({ searchParams }: { searchParams: Promise<{
     <div className="space-y-8">
       {sp.import === 'failed' ? (
         <p role="alert" className="rounded-card bg-danger-soft px-5 py-3 text-danger-ink">
-          The import from PubliBike failed. Use “Fetch new rides” to log in again and retry.
+          The import from PubliBike failed{sp.why ? `: ${sp.why.slice(0, 200)}` : '.'} Use “Fetch new rides” to log in
+          again and retry.
         </p>
       ) : null}
       <div className="flex flex-wrap items-end justify-between gap-4">

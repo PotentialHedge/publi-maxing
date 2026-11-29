@@ -21,14 +21,15 @@ See [docs/velospot-api.md](docs/velospot-api.md) for the PubliBike API we call.
 
 - **Read-only.** We only read a rider's user id and ride history. No renting, unlocking,
   billing or account changes, ever.
-- **The login runs in the rider's browser.** The phone number and SMS code go straight to
-  PubliBike and never reach our server. The browser hands the server the session token for
-  one import; the server reads the history and logs the token out. No PubliBike token is
-  ever stored on the server.
-- **Daily sync is opt-in.** A rider who ticks "Keep me synced" has their browser keep the
-  token (localStorage) instead of logging it out; `AutoSync` hands it to `/api/sync` at most
-  once a day on a visit (the server enforces the gap too). Logging out, deleting the account
-  or switching sync off on `/me` logs it out at PubliBike.
+- **The login never leaves the rider's device.** The phone number, SMS code and PubliBike
+  token stay in the browser. Rides reach us as [TLSNotary](https://tlsnotary.org) proofs:
+  the browser talks TLS to velospot.info through our verifier (`services/tlsn-verifier`),
+  which only relays the encrypted bytes, then proves what PubliBike answered with the
+  `AuthenticationToken` header hidden. The verifier checks that only the allowed read-only
+  GETs went out and hands the user id and rides to the app (`/api/internal/tlsn`).
+- **Daily sync is on by default.** The browser keeps the token (localStorage) and `AutoSync`
+  proves new rides at most once a day on a visit. Riders can untick it at login; logging
+  out, deleting the account or switching sync off on `/me` logs the token out at PubliBike.
 - **Opt-in, by nickname.** Public pages show nicknames and aggregates only, never names or
   phone numbers. Route records show the month, never the day or time; per-route ride counts are rough and
   only shown on routes at least three riders share. Riders can hide from
@@ -40,8 +41,11 @@ See [docs/velospot-api.md](docs/velospot-api.md) for the PubliBike API we call.
 ## Stack
 
 Next.js 16 (App Router) · React 19 · TypeScript · Tailwind 4 · Radix primitives ·
-Postgres 16 + Drizzle · MapLibre + OpenFreeMap tiles · Vitest. Deployed with Docker
-Compose behind a reverse proxy.
+Postgres 16 + Drizzle · MapLibre + OpenFreeMap tiles · Vitest · TLSNotary (Rust verifier,
+patched `tlsn-wasm` in the browser). Deployed with Docker Compose behind a reverse proxy.
+
+The site is cross-origin isolated (COOP/COEP in `next.config.ts`): the TLSNotary WASM needs
+threads. Anything cross-origin it loads must come with CORS.
 
 ## Develop
 
@@ -52,8 +56,14 @@ npm install
 npm run db:migrate
 npm run stations:refresh        # GBFS station list
 npm run db:seed-demo -- 25      # optional: fake public riders
+docker compose -f docker-compose.dev.yml --profile sync up -d tlsn-verifier   # ride sync
 npm run dev
 ```
+
+`npm run dev`/`build` fetch the pinned `tlsn-wasm` build into `public/tlsn` first
+(`scripts/tlsn-wasm-fetch.mjs`, checked against `src/lib/tlsn-wasm.json`). To change it:
+edit the patch or tag, let the `tlsn-wasm` workflow publish a release, then pin its tag
+and sha256. See `services/tlsn-verifier/README.md`.
 
 `npm run import:file -- rides.json <nickname> --public` loads a saved
 `getUserRideHistory` dump as a rider (dev only).
@@ -74,7 +84,10 @@ export GIT_COMMIT=$(git rev-parse --short HEAD)
 docker compose -f docker-compose.prod.yml --env-file .env.production --profile tools build
 docker compose -f docker-compose.prod.yml --env-file .env.production up -d postgres
 docker compose -f docker-compose.prod.yml --env-file .env.production run --rm tools
-docker compose -f docker-compose.prod.yml --env-file .env.production up -d app worker
+docker compose -f docker-compose.prod.yml --env-file .env.production up -d app worker tlsn-verifier
 ```
+
+The verifier is routed at `/tlsn-verifier` on the app's host (WebSocket; Cloudflare passes
+those through). It needs outbound access to velospot.info:443.
 
 Backups: `scripts/pg-backup.sh`, from cron (local dumps, optionally off site with restic).

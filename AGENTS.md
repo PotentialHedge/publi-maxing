@@ -2,15 +2,16 @@
 
 - The privacy and terms-of-use rules below (and in README, "Privacy and PubliBike's terms") are
   product requirements.
-- **Read-only against PubliBike.** Only two modules talk to velospot: `src/lib/velospot-browser.ts`
-  (the login, in the rider's browser) and `src/server/velospot.ts` (user id and ride history).
-  Never add calls that rent, unlock, pay, or change an account. Keep only the user id from
-  `getUserDetails`.
-- **Never store a PubliBike token** on the server (DB, cookie, logs). The phone number and SMS
-  code never reach the server. A token the browser hands over is used for one import and
-  logged out, unless the rider opted in to daily sync: then their browser keeps it
-  (`src/lib/velospot-browser.ts`, `src/components/AutoSync.tsx`) and `/api/sync` uses it at
-  most once a day, still without storing it.
+- **Read-only against PubliBike.** Only the rider's browser talks to velospot:
+  `src/lib/velospot-browser.ts` (login, logout) and `src/lib/tlsn-proof.ts` (the TLSNotary proof
+  of `getUserDetails` + `getUserRideHistory`). `services/tlsn-verifier` relays those encrypted
+  connections and allows only those GETs (`src/check.rs`). Never add calls that rent, unlock,
+  pay, or change an account. Keep only the user id from `getUserDetails`.
+- **The server never sees a PubliBike token.** Not the phone number, the SMS code or the token:
+  the proof hides the token. No server route may accept one. The browser keeps the token for
+  daily sync (on by default) and logs it out when sync is switched off, on logout and on delete.
+- The site is cross-origin isolated (COOP/COEP) for the TLSNotary WASM: load cross-origin
+  things with CORS (`crossOrigin`), or they break.
 - **Privacy:** public views only show riders with `is_public`, and route boards also need
   `show_on_routes`. Other people only ever get aggregates: no individual rides, records show
   the month (not the day), per-route counts are rough, and place aggregates need at least

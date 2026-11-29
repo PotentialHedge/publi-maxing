@@ -1,21 +1,13 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { OtpInput } from '@/components/ui/OtpInput';
 import { SwitchField } from '@/components/ui/Switch';
 import { formatPhoneInput, normalizePhone } from '@/lib/phone';
-import {
-  dropHeldToken,
-  holdToken,
-  keepForSync,
-  logout,
-  startLogin,
-  syncState,
-  VelospotError,
-  verifyOtp,
-} from '@/lib/velospot-browser';
+import { proofErrorText, proveHistory, tlsnSupported } from '@/lib/tlsn-browser';
+import { dropHeldLogin, holdLogin, logout, settle, startLogin, VelospotError, verifyOtp } from '@/lib/velospot-browser';
 
 async function post(url: string, body: unknown) {
   const res = await fetch(url, {
@@ -36,9 +28,6 @@ function loginError(e: unknown): never {
   throw new Error('PubliBike did not answer. Try again in a moment.');
 }
 
-const noSubscribe = () => () => {};
-const isSyncing = () => syncState() !== null;
-
 const field =
   'w-full rounded-2xl bg-surface px-4 py-3 text-lg ring-1 ring-line placeholder:text-muted focus:ring-2 focus:ring-accent focus:outline-none';
 
@@ -49,10 +38,9 @@ export function LoginForm() {
   const [sentTo, setSentTo] = useState('');
   const [loginToken, setLoginToken] = useState('');
   const [code, setCode] = useState('');
-  // Opt-in daily sync. Pre-ticked only for a browser that already syncs.
-  const [choice, setKeep] = useState<boolean | null>(null);
-  const syncing = useSyncExternalStore(noSubscribe, isSyncing, () => false);
-  const keep = choice ?? syncing;
+  // Daily sync, on by default.
+  const [keep, setKeep] = useState(true);
+  const [stage, setStage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
   const [err, setErr] = useState<string | null>(null);
@@ -87,8 +75,9 @@ export function LoginForm() {
       if (step === 'phone') {
         const e164 = normalizePhone(phone);
         if (!e164) throw new Error('That does not look like a phone number. Swiss numbers work as 078 123 45 67.');
+        if (!tlsnSupported()) throw new Error(proofErrorText('unsupported'));
         // A login left on the consent screen in this tab: log it out at PubliBike first.
-        await dropHeldToken();
+        await dropHeldLogin();
         setLoginToken(await startLogin(e164).catch(loginError));
         setSentTo(formatPhoneInput(e164));
         setStep('code');
@@ -99,15 +88,28 @@ export function LoginForm() {
         const token = await verifyOtp(loginToken, Number(otp)).catch(() => {
           throw new Error('That code did not work. Check the SMS and try again.');
         });
-        const r = await post('/api/auth/verify', { token, keep }).catch(async (e) => {
+        // Prove the account and the newest rides to our server, with the token hidden.
+        setStage('Proving your rides to us… (the login stays on this device)');
+        const proof = await proveHistory(token, { pagesPerProof: 1, maxProofs: 1 });
+        if (!proof.ok) {
+          await logout(token);
+          throw new Error(proofErrorText(proof.error));
+        }
+        const r = await post('/api/auth/ticket', { ticket: proof.ticket }).catch(async (e) => {
           await logout(token);
           throw e;
         });
-        // A returning rider is done: the server imported and logged the token out (or, with
-        // daily sync, this browser keeps it). A new rider holds it in this tab until they
-        // agree (or cancel) on the consent screen.
-        if (!r.done) holdToken(token, keep);
-        else if (keep) await keepForSync(token);
+        if (r.known) {
+          // A returning rider: catch up on everything since the last import.
+          if (proof.more) {
+            setStage('Fetching your new rides…');
+            await proveHistory(token, { pagesPerProof: 5, maxProofs: 20, startOffset: proof.nextOffset });
+          }
+          await settle(token, keep);
+        } else {
+          // Someone new: nothing is stored until they agree on the consent screen.
+          holdLogin({ token, keep, ticket: proof.ticket });
+        }
         router.push(r.next);
         router.refresh();
         return;
@@ -118,6 +120,7 @@ export function LoginForm() {
     }
     inFlight.current = false;
     setBusy(false);
+    setStage(null);
   }
 
   return (
@@ -176,7 +179,7 @@ export function LoginForm() {
       <div className="rounded-card bg-surface px-5 ring-1 ring-line">
         <SwitchField
           label="Keep me synced"
-          hint="This browser remembers your PubliBike login and fetches new rides when you visit, at most once a day. Our server never stores it. Anyone using this browser could use that login, so leave this off on shared devices. Stop any time on your stats page."
+          hint="Your PubliBike login never leaves this device. When you visit, at most once a day, this browser fetches your new rides from PubliBike and proves them to us with a cryptographic proof (TLSNotary), so we never see the login. Anyone using this browser could use it, so switch this off on shared devices. Stop any time on your stats page."
           checked={keep}
           onCheckedChange={setKeep}
         />
@@ -189,6 +192,11 @@ export function LoginForm() {
       <Button type="submit" size="lg" className="w-full" disabled={busy}>
         {busy ? (step === 'phone' ? 'Texting you…' : 'Checking…') : step === 'phone' ? 'Send me a code' : 'Log in'}
       </Button>
+      {stage ? (
+        <p role="status" className="text-center text-sm text-muted">
+          {stage}
+        </p>
+      ) : null}
     </form>
   );
 }

@@ -7,7 +7,15 @@
 import 'dotenv/config';
 import { pool } from '@/db';
 import { unseal } from '@/server/crypto';
-import { logout } from '@/server/velospot';
+
+/** The one place outside the browser that still calls velospot: logging out tokens we used to keep. */
+async function logout(token: string) {
+  await fetch('https://velospot.info/customer/public/api/pbvsng/logoutProcess', {
+    method: 'POST',
+    headers: { Accept: 'application/json', AuthenticationToken: token },
+    signal: AbortSignal.timeout(20_000),
+  }).catch(() => {});
+}
 
 async function main() {
   const p = pool();

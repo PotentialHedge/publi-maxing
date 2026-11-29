@@ -7,7 +7,8 @@ import { Card, Eyebrow } from '@/components/ui/Card';
 import { Dialog, DialogClose, DialogContent, DialogTrigger } from '@/components/ui/Dialog';
 import { SwitchField } from '@/components/ui/Switch';
 import { NICKNAME_HINT } from '@/lib/nickname';
-import { stopSync, syncState } from '@/lib/velospot-browser';
+import { proofErrorText, proveHistory } from '@/lib/tlsn-browser';
+import { forgetSync, markSynced, stopSync, syncState } from '@/lib/velospot-browser';
 
 async function post(url: string, body?: unknown) {
   const res = await fetch(url, {
@@ -22,12 +23,34 @@ async function post(url: string, body?: unknown) {
 
 export function MeActions() {
   const router = useRouter();
+  const [fetching, setFetching] = useState<string | null>(null);
+
+  async function fetchNew() {
+    // With sync in this browser, prove new rides right away; without, log in again.
+    const s = syncState();
+    if (!s) return router.push('/login?again=1');
+    setFetching('Proving your new rides…');
+    const r = await proveHistory(s.token, { pagesPerProof: 1, maxProofs: 5 });
+    if (r.ok) {
+      markSynced();
+      setFetching(r.added ? `${r.added} new rides.` : 'No new rides.');
+      router.refresh();
+    } else if (r.error === 'expired') {
+      forgetSync();
+      router.push('/login?again=1');
+    } else setFetching(proofErrorText(r.error));
+  }
+
   return (
     <div className="flex flex-wrap items-center gap-2">
-      {/* We keep no PubliBike login, so new rides need a fresh one. */}
-      <Button variant="secondary" size="sm" onClick={() => router.push('/login?again=1')}>
+      <Button variant="secondary" size="sm" onClick={fetchNew} disabled={fetching === 'Proving your new rides…'}>
         Fetch new rides
       </Button>
+      {fetching ? (
+        <span role="status" className="text-sm text-muted">
+          {fetching}
+        </span>
+      ) : null}
       <Button
         variant="ghost"
         size="sm"
@@ -59,8 +82,8 @@ function SyncField() {
       label="Keep me synced in this browser"
       hint={
         on
-          ? 'This browser keeps your PubliBike login and fetches new rides when you visit, at most once a day. Switching off logs it out at PubliBike.'
-          : 'Off. To turn it on, use “Fetch new rides” and tick “Keep me synced” when you log in.'
+          ? 'Your PubliBike login never leaves this device. When you visit, at most once a day, this browser fetches your new rides and proves them to us (TLSNotary), so we never see the login. Switching off logs it out at PubliBike.'
+          : 'Off. To turn it on, use “Fetch new rides” and leave “Keep me synced” on when you log in.'
       }
       checked={on}
       onCheckedChange={async (v) => {

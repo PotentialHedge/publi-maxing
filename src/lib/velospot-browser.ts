@@ -1,19 +1,16 @@
 /**
  * The PubliBike login, run in the rider's browser (velospot sends CORS `*`), so the phone
- * number and the SMS code never reach our server. Only the resulting session token is
- * handed to our server, once per import, and the server logs it out straight after,
- * unless the rider opted in to daily sync: then this browser keeps the token (localStorage,
- * never our server) and hands it over again at most once a day (`AutoSync`).
- * Like `src/server/velospot.ts`: login and logout only, nothing that rents, unlocks,
- * pays or changes an account.
+ * number, the SMS code and the resulting login token never reach our server. Rides reach
+ * us as TLSNotary proofs made in this browser (`src/lib/tlsn-browser.ts`), with the token
+ * hidden. With daily sync (on by default) this browser keeps the token (localStorage) so
+ * `AutoSync` can prove new rides once a day; otherwise it logs it out after the import.
+ * Login and logout only here: nothing that rents, unlocks, pays or changes an account.
  */
 const BASE = 'https://velospot.info/customer/public/api/pbvsng';
 
 /** Between the SMS code and the consent screen the token waits here, in this tab only. */
 const TOKEN_KEY = 'pm_pb_token';
-/** Set with the held token when the rider ticked "keep me synced" on the login screen. */
-const KEEP_KEY = 'pm_pb_keep';
-/** Daily sync, opted in: `{ token, last }` in this browser only. */
+/** Daily sync: `{ token, last }`, in this browser only. */
 const SYNC_KEY = 'pm_pb_sync';
 /** At most one sync a day. */
 export const SYNC_EVERY_MS = 24 * 3600_000;
@@ -63,48 +60,51 @@ export async function logout(token: string): Promise<void> {
   await call('/logoutProcess', { token }).catch(() => {});
 }
 
-export function holdToken(token: string, keep: boolean) {
+type Pending = { token: string; keep: boolean; ticket: string };
+
+/** Between the SMS code and the consent screen the login waits here, in this tab only. */
+export function holdLogin(p: Pending) {
   try {
-    sessionStorage.setItem(TOKEN_KEY, token);
-    if (keep) sessionStorage.setItem(KEEP_KEY, '1');
-    else sessionStorage.removeItem(KEEP_KEY);
+    sessionStorage.setItem(TOKEN_KEY, JSON.stringify(p));
   } catch {}
 }
 
-/** Whether the held token should be kept for daily sync. */
-export function heldKeep(): boolean {
+export function heldLogin(): Pending | null {
   try {
-    return sessionStorage.getItem(KEEP_KEY) === '1';
-  } catch {
-    return false;
-  }
-}
-
-export function heldToken(): string | null {
-  try {
-    return sessionStorage.getItem(TOKEN_KEY);
+    const v = JSON.parse(sessionStorage.getItem(TOKEN_KEY) ?? 'null') as Partial<Pending> | null;
+    return typeof v?.token === 'string' && typeof v.ticket === 'string'
+      ? { token: v.token, keep: v.keep !== false, ticket: v.ticket }
+      : null;
   } catch {
     return null;
   }
 }
 
-/** Forgets the held token, for when the server has already logged it out. */
-export function forgetHeldToken() {
+/** Forgets the held login (it is now kept for sync, or already logged out). */
+export function forgetHeldLogin() {
   try {
     sessionStorage.removeItem(TOKEN_KEY);
-    sessionStorage.removeItem(KEEP_KEY);
   } catch {}
 }
 
-/** Forgets the held token and logs it out at PubliBike, so a half-finished login is useless. */
-export async function dropHeldToken() {
-  const t = heldToken();
-  forgetHeldToken();
-  if (t) await logout(t);
+/** Forgets the held login and logs it out at PubliBike, so a half-finished login is useless. */
+export async function dropHeldLogin() {
+  const p = heldLogin();
+  forgetHeldLogin();
+  if (p) await logout(p.token);
+}
+
+/**
+ * After an import: keep the token for daily sync, or log it out at PubliBike (and with it
+ * any login this browser kept before: unticking "Keep me synced" means no sync here).
+ */
+export async function settle(token: string, keep: boolean) {
+  if (keep) return keepForSync(token);
+  await logout(token);
+  await stopSync();
 }
 
 type Sync = { token: string; last: number };
-
 export function syncState(): Sync | null {
   try {
     const v = JSON.parse(localStorage.getItem(SYNC_KEY) ?? 'null') as Partial<Sync> | null;

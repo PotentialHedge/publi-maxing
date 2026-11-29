@@ -23,8 +23,10 @@ export default function ConsentPage() {
             from your browser to PubliBike; we never saw them.
           </li>
           <li>
-            Your PubliBike login is used once for this import and logged out right after. We never store it. To fetch
-            new rides later, just log in again.
+            Your PubliBike login never leaves this device. Your browser fetches the rides from PubliBike itself and
+            proves them to us with a cryptographic proof (TLSNotary), with the login hidden, so we can trust the rides
+            without ever seeing it. With &ldquo;Keep me synced&rdquo; this browser keeps the login and does this again
+            when you visit, at most once a day.
           </li>
         </ul>
         <h2 className="text-lg font-bold">What we never do</h2>

@@ -1,11 +1,13 @@
 import { and, eq, ne, sql } from 'drizzle-orm';
 import { db, schema } from '@/db';
 import { randomToken } from './crypto';
-import { importHistory } from './importer';
-import { logout } from './velospot';
 
-/** 2: the login runs in the browser and we never keep a PubliBike token (no re-sync). */
-export const CONSENT_VERSION = 2;
+/**
+ * 2: the login runs in the browser and we never keep a PubliBike token (no re-sync).
+ * 3: rides come in TLSNotary proofs from the browser, which keeps the login for daily sync;
+ *    our server never sees the token.
+ */
+export const CONSENT_VERSION = 3;
 
 export async function nicknameTaken(nickname: string, exceptRider?: string) {
   const rows = await db()
@@ -33,18 +35,6 @@ export async function createRider(input: { pbUserId: string; nickname: string; i
     await tx.insert(schema.consents).values({ riderId: id, version: CONSENT_VERSION, isPublic: input.isPublic });
   });
   return id;
-}
-
-/**
- * Imports with a token the browser handed us. We never store it: it is logged out at velospot
- * after the import, unless `keep` (the rider opted in to daily sync and their browser keeps it).
- */
-export async function importWithToken(riderId: string, token: string, opts: { full: boolean; keep: boolean }) {
-  try {
-    return await importHistory(riderId, token, { stopWhenKnown: !opts.full });
-  } finally {
-    if (!opts.keep) await logout(token);
-  }
 }
 
 export async function riderByPbId(pbUserId: string) {

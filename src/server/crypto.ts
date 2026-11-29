@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 
 function secret(): Buffer {
   const s = process.env.APP_SECRET;
@@ -37,4 +37,22 @@ export function sha256(s: string): string {
 
 export function randomToken(bytes = 32): string {
   return randomBytes(bytes).toString('base64url');
+}
+
+/** Short-lived, tamper-proof `payload.expiry.mac` (base64url), for `purpose` only. */
+export function signTicket(payload: string, ttlMs: number, purpose: string): string {
+  const body = `${Buffer.from(payload).toString('base64url')}.${Date.now() + ttlMs}`;
+  return `${body}.${createHmac('sha256', subkey(purpose)).update(body).digest('base64url')}`;
+}
+
+/** The payload of a valid, unexpired ticket, else null. */
+export function openTicket(ticket: string, purpose: string): string | null {
+  const parts = ticket.split('.');
+  if (parts.length !== 3) return null;
+  const [p, exp, mac] = parts;
+  const want = createHmac('sha256', subkey(purpose)).update(`${p}.${exp}`).digest();
+  const got = Buffer.from(mac, 'base64url');
+  if (got.length !== want.length || !timingSafeEqual(got, want)) return null;
+  if (!(Number(exp) > Date.now())) return null;
+  return Buffer.from(p, 'base64url').toString('utf8');
 }

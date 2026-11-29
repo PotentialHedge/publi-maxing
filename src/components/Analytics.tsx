@@ -26,6 +26,8 @@ export function Analytics() {
     if (document.querySelector('script[data-website-id]')) return;
     const script = document.createElement('script');
     script.defer = true;
+    // CORS mode: the site is cross-origin isolated (COEP require-corp, for the sync's WASM).
+    script.crossOrigin = 'anonymous';
     script.src = UMAMI_SCRIPT;
     script.dataset.websiteId = UMAMI_WEBSITE_ID;
     script.dataset.beforeSend = BEFORE_SEND;

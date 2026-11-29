@@ -30,6 +30,8 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={hind.variable}>
+      {/* Where the browser finds the TLSNotary verifier; unset, the same origin's /tlsn-verifier. */}
+      {process.env.TLSN_VERIFIER_URL ? <meta name="tlsn-verifier" content={process.env.TLSN_VERIFIER_URL} /> : null}
       <body className="flex min-h-dvh flex-col bg-bg text-ink antialiased">
         <TooltipProvider>
           <Disclaimer />
