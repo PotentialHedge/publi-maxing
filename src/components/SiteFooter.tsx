@@ -1,6 +1,10 @@
 import Link from 'next/link';
+import { CHROME } from '@/lib/i18n';
+import { currentLocale } from '@/server/locale';
+import { LanguageSwitch } from './LanguageSwitch';
 
-export function SiteFooter() {
+export async function SiteFooter() {
+  const locale = await currentLocale();
   return (
     <footer className="mt-16 border-t border-line">
       <div className="mx-auto flex max-w-5xl flex-wrap justify-between gap-4 px-4 py-8 text-sm text-muted">
@@ -19,11 +23,13 @@ export function SiteFooter() {
           Not affiliated with, endorsed by or connected to PubliBike AG or Velospot. PubliBike is a trademark of
           PubliBike AG; it is used here only to say which service this site works with.
         </p>
-        <nav aria-label="Footer" className="flex gap-4">
+        <nav aria-label="Footer" className="flex flex-wrap items-center gap-4">
+          <Link href="/wrapped">{CHROME[locale].wrapped}</Link>
           <Link href="/about">About</Link>
           <Link href="/privacy">Privacy</Link>
           <a href="https://github.com/PotentialHedge/publi-maxing">GitHub</a>
         </nav>
+        <LanguageSwitch value={locale} label={CHROME[locale].language} />
       </div>
     </footer>
   );

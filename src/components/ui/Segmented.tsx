@@ -18,7 +18,7 @@ export function Segmented({
 }: {
   param?: string;
   value: string;
-  options: { value: string; label: string }[];
+  options: { value: string; label: string; title?: string }[];
   label: string;
   onChange?: (v: string) => void;
 }) {
@@ -44,6 +44,8 @@ export function Segmented({
         <ToggleGroup.Item
           key={o.value}
           value={o.value}
+          title={o.title}
+          aria-label={o.title}
           className="min-h-9 rounded-full px-3.5 text-sm font-bold text-muted transition data-[state=on]:bg-accent data-[state=on]:text-accent-ink sm:px-4"
         >
           {o.label}

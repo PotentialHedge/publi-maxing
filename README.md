@@ -14,6 +14,9 @@ After an explicit consent screen, we import their ride history (read-only) and t
 - `/map`: a map of one city (picked with `?city=`, else where you ride most, else Zürich). Pick two stations to see the fastest riders between them and who rides that route most
 - `/me`: personal stats (totals, streaks, monthly chart, weekday × hour heatmap, top routes with your rank on each), settings, export and delete
 - `/u/<nickname>`: public profile (aggregates only)
+- `/wrapped`: "your year on Publi", a 9:16 story of the rider's year (time, distance, rides, streak, rank,
+  fastest route, longest ride, money saved, overdraft fees) that the browser renders to an MP4 to share.
+  Logged out, it plays an example. English, German and Swiss German (the EN / DE / CH switch in the footer)
 
 See [docs/velospot-api.md](docs/velospot-api.md) for the PubliBike API we call.
 

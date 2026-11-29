@@ -1,13 +1,19 @@
 import Link from 'next/link';
+import { cookies } from 'next/headers';
 import { Board } from '@/components/Board';
 import { CityPicker } from '@/components/CityPicker';
 import { CollapsibleBoard } from '@/components/CollapsibleBoard';
 import { Button } from '@/components/ui/Button';
 import { Segmented } from '@/components/ui/Segmented';
 import { Stat } from '@/components/ui/Stat';
+import { WrappedPromo } from '@/components/WrappedPromo';
 import { CITIES, cityById, cityBySlug } from '@/lib/cities';
 import { hms, int, km } from '@/lib/format';
+import { WRAPPED_SEEN_COOKIE } from '@/lib/i18n';
+import { DEMO_WRAPPED } from '@/lib/wrapped';
+import { currentLocale } from '@/server/locale';
 import { currentRider } from '@/server/session';
+import { wrapped, wrappedShareUrl, wrappedYears } from '@/server/wrapped';
 import { boardCityIds, cityBoard, homeCityId, leaderboards, parseWindow, WINDOW_LABEL, WINDOWS } from '@/server/stats';
 
 export const dynamic = 'force-dynamic';
@@ -40,6 +46,8 @@ export default async function Home({
     ...CITIES.filter((c) => withBoard.has(c.id)).map((c) => ({ value: c.slug, label: c.name })),
   ];
 
+  const promo = await wrappedPromo(rider);
+
   const href = (n: string) => `/u/${encodeURIComponent(n)}`;
   return (
     <div className="space-y-8">
@@ -48,6 +56,8 @@ export default async function Home({
           Your account and all your rides are deleted.
         </p>
       ) : null}
+
+      {promo}
 
       <section className="flex flex-wrap items-end justify-between gap-6">
         <div className="max-w-xl">
@@ -159,4 +169,17 @@ export default async function Home({
       </div>
     </div>
   );
+}
+
+/**
+ * The "year on Publi" card: always for visitors (an example), and for a rider until they have
+ * watched their latest year (WRAPPED_SEEN_COOKIE, set by /wrapped).
+ */
+async function wrappedPromo(rider: Awaited<ReturnType<typeof currentRider>>) {
+  const [locale, url] = await Promise.all([currentLocale(), wrappedShareUrl()]);
+  if (!rider) return <WrappedPromo data={DEMO_WRAPPED} locale={locale} url={url} guest />;
+  const [latest] = await wrappedYears(rider.id);
+  const seen = Number((await cookies()).get(WRAPPED_SEEN_COOKIE)?.value);
+  if (!latest || seen >= latest) return null;
+  return <WrappedPromo data={await wrapped(rider, latest)} locale={locale} url={url} guest={false} />;
 }

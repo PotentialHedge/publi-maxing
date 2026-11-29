@@ -6,6 +6,8 @@ import { ImportRunner } from '@/components/ImportRunner';
 import { Disclaimer } from '@/components/Disclaimer';
 import { SiteHeader } from '@/components/SiteHeader';
 import { TooltipProvider } from '@/components/ui/Tooltip';
+import { HTML_LANG } from '@/lib/i18n';
+import { currentLocale } from '@/server/locale';
 import './globals.css';
 
 // Frutiger is PubliBike's (licensed) face; Hind is a free humanist sans in the same mould.
@@ -28,9 +30,10 @@ export const viewport: Viewport = {
   ],
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const locale = await currentLocale();
   return (
-    <html lang="en" className={hind.variable}>
+    <html lang={HTML_LANG[locale]} className={hind.variable}>
       {/* Where the browser finds the TLSNotary verifier; unset, the same origin's /tlsn-verifier. */}
       {process.env.TLSN_VERIFIER_URL ? <meta name="tlsn-verifier" content={process.env.TLSN_VERIFIER_URL} /> : null}
       <body className="flex min-h-dvh flex-col bg-bg text-ink antialiased">

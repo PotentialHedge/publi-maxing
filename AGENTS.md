@@ -20,6 +20,10 @@
 - Cities are GBFS regions, listed in `src/lib/cities.ts`; a ride belongs to the city of its start
   station. A city gets its own leaderboard only once `MIN_RIDERS` public riders ride there, and
   which cities a rider rides in is private (`publicView` drops the per-city ticket breakdown).
+- `/wrapped` shows the rider their own year, routes included; the video is rendered in their
+  browser (`src/lib/wrapped-render.ts`) and only leaves it when they share it. Keep it private to them.
+- Languages: `en`, `de`, `ch` (Swiss German), a cookie (`src/lib/i18n.ts`). Only the header, footer and
+  /wrapped are translated so far.
 - The disclaimer banner (`src/components/Disclaimer.tsx`) stays on every page.
 - Map road paths: `road_paths` holds the bike route for every ordered pair of stations within the
   same city (`src/lib/cities.ts`; ~420k rows, ~150 MB). Fill it with our own OSRM (`scripts/osrm-prepare.sh`, the `osrm` service

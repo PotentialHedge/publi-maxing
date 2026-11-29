@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
+import Link from 'next/link';
 import { RiderProfile } from '@/components/RiderProfile';
+import { Button } from '@/components/ui/Button';
 import { ShareStats } from '@/components/ShareStats';
 import { currentRider } from '@/server/session';
 import { riderStats } from '@/server/stats';
@@ -38,6 +40,11 @@ export default async function MePage({ searchParams }: { searchParams: Promise<{
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {s.totals.rides ? (
+            <Button size="sm" variant="secondary" asChild>
+              <Link href="/wrapped">Your year on Publi</Link>
+            </Button>
+          ) : null}
           <ShareStats nickname={rider.nickname} own isPublic={rider.isPublic} />
           <MeActions />
         </div>
