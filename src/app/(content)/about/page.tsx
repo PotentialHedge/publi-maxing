@@ -34,9 +34,8 @@ export default function About() {
           the rides really came from PubliBike, while the login stays hidden from it.
         </li>
         <li>
-          With &ldquo;Keep me synced&rdquo; (on unless you switch it off) your browser keeps the login and does this
-          again when you visit, at most once a day. Switching it off, logging out or deleting your account logs it out
-          at PubliBike.
+          Your browser keeps the login and does this again when you visit, at most once a day. Switching it off, logging
+          out or deleting your account logs it out at PubliBike.
         </li>
         <li>You can delete everything from your stats page at any time.</li>
         <li>

@@ -2,8 +2,9 @@
  * The PubliBike login, run in the rider's browser (velospot sends CORS `*`), so the phone
  * number, the SMS code and the resulting login token never reach our server. Rides reach
  * us as TLSNotary proofs made in this browser (`src/lib/tlsn-browser.ts`), with the token
- * hidden. With daily sync (on by default) this browser keeps the token (localStorage) so
- * `AutoSync` can prove new rides once a day; otherwise it logs it out after the import.
+ * hidden. This browser keeps the token (localStorage) so `AutoSync` can prove new rides
+ * once a day. It is logged out at PubliBike only when the rider logs out, switches sync
+ * off or deletes their account.
  * Login and logout only here: nothing that rents, unlocks, pays or changes an account.
  */
 const BASE = 'https://velospot.info/customer/public/api/pbvsng';
@@ -60,7 +61,7 @@ export async function logout(token: string): Promise<void> {
   await call('/logoutProcess', { token }).catch(() => {});
 }
 
-type Pending = { token: string; keep: boolean; ticket: string };
+type Pending = { token: string; ticket: string };
 
 /** Between the SMS code and the consent screen the login waits here, in this tab only. */
 export function holdLogin(p: Pending) {
@@ -72,36 +73,17 @@ export function holdLogin(p: Pending) {
 export function heldLogin(): Pending | null {
   try {
     const v = JSON.parse(sessionStorage.getItem(TOKEN_KEY) ?? 'null') as Partial<Pending> | null;
-    return typeof v?.token === 'string' && typeof v.ticket === 'string'
-      ? { token: v.token, keep: v.keep !== false, ticket: v.ticket }
-      : null;
+    return typeof v?.token === 'string' && typeof v.ticket === 'string' ? { token: v.token, ticket: v.ticket } : null;
   } catch {
     return null;
   }
 }
 
-/** Forgets the held login (it is now kept for sync, or already logged out). */
+/** Forgets the held login (it is kept for sync now, or not wanted). */
 export function forgetHeldLogin() {
   try {
     sessionStorage.removeItem(TOKEN_KEY);
   } catch {}
-}
-
-/** Forgets the held login and logs it out at PubliBike, so a half-finished login is useless. */
-export async function dropHeldLogin() {
-  const p = heldLogin();
-  forgetHeldLogin();
-  if (p) await logout(p.token);
-}
-
-/**
- * After an import: keep the token for daily sync, or log it out at PubliBike (and with it
- * any login this browser kept before: unticking "Keep me synced" means no sync here).
- */
-export async function settle(token: string, keep: boolean) {
-  if (keep) return keepForSync(token);
-  await logout(token);
-  await stopSync();
 }
 
 type Sync = { token: string; last: number };
@@ -114,17 +96,14 @@ export function syncState(): Sync | null {
   }
 }
 
-/** Keeps the token for daily sync, just after an import with it. An older kept token is logged out. */
-export async function keepForSync(token: string) {
-  const old = syncState();
+/**
+ * Keeps the token for daily sync. PubliBike logins last a long time, so riders stay
+ * logged in until they log out here (or switch sync off) themselves.
+ */
+export function keepForSync(token: string) {
   try {
     localStorage.setItem(SYNC_KEY, JSON.stringify({ token, last: Date.now() } satisfies Sync));
-  } catch {
-    // No storage (private window): nothing kept, so nothing may stay logged in.
-    await logout(token);
-    return;
-  }
-  if (old && old.token !== token) await logout(old.token);
+  } catch {}
 }
 
 /** `retryIn`: sync again on a visit after this long instead of a day (still catching up). */

@@ -6,13 +6,13 @@
  * `pm-sync` lock so daily sync doesn't run beside it.
  */
 import { proofErrorText, proveHistory } from './tlsn-browser';
-import { logout, markSynced, settle } from './velospot-browser';
+import { keepForSync, markSynced } from './velospot-browser';
 
 const RETRY_MS = 10 * 60_000;
 
 const JOB_KEY = 'pm_import';
 
-type Job = { token: string; keep: boolean; startOffset?: number };
+type Job = { token: string; startOffset?: number };
 export type ImportState =
   | { phase: 'running'; added: number }
   | { phase: 'done'; added: number; more: boolean }
@@ -37,9 +37,7 @@ export const importState = () => state;
 function savedJob(): Job | null {
   try {
     const v = JSON.parse(sessionStorage.getItem(JOB_KEY) ?? 'null') as Partial<Job> | null;
-    return typeof v?.token === 'string'
-      ? { token: v.token, keep: v.keep !== false, startOffset: v.startOffset ?? undefined }
-      : null;
+    return typeof v?.token === 'string' ? { token: v.token, startOffset: v.startOffset ?? undefined } : null;
   } catch {
     return null;
   }
@@ -83,16 +81,15 @@ async function run(job: Job, onProgress?: () => void) {
     });
     clearJob();
     if (r.ok) {
-      await settle(job.token, job.keep);
+      keepForSync(job.token);
       if (r.more) markSynced(RETRY_MS); // daily sync carries on soon
       set({ phase: 'done', added: r.added, more: r.more });
-    } else if (job.keep && r.error !== 'expired') {
-      // Keep the login, so daily sync tries again on a visit in a few minutes.
-      await settle(job.token, true);
-      markSynced(RETRY_MS);
-      set({ phase: 'failed', added: state?.added ?? 0, message: proofErrorText(r.error) });
     } else {
-      await logout(job.token);
+      // Keep the login (unless PubliBike dropped it): daily sync tries again in a few minutes.
+      if (r.error !== 'expired') {
+        keepForSync(job.token);
+        markSynced(RETRY_MS);
+      }
       set({ phase: 'failed', added: state?.added ?? 0, message: proofErrorText(r.error) });
     }
     onProgress?.();

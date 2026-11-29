@@ -83,8 +83,8 @@ function SyncField() {
       label="Keep me synced in this browser"
       hint={
         on
-          ? 'Your PubliBike login never leaves this device. When you visit, at most once a day, this browser fetches your new rides and proves them to us (TLSNotary), so we never see the login. Switching off logs it out at PubliBike.'
-          : 'Off. To turn it on, use “Fetch new rides” and leave “Keep me synced” on when you log in.'
+          ? 'When you visit, at most once a day, this browser fetches your new rides. The login never leaves this device. Switching off logs it out at PubliBike.'
+          : 'Off. To turn it on, use “Fetch new rides” and log in again.'
       }
       checked={on}
       onCheckedChange={async (v) => {

@@ -43,9 +43,8 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           </p>
           <p>Nothing is imported until you agree on the next screen.</p>
           <p>
-            <strong>Keep me synced:</strong> when you visit, at most once a day, this browser fetches your new rides the
-            same way. Anyone using this browser could use the login, so switch it off on shared devices. You can stop
-            any time on your stats page.
+            You stay logged in: when you visit, at most once a day, this browser fetches your new rides the same way.
+            Anyone using this browser could use the login, so log out on shared devices (on your stats page).
           </p>
           <p>
             publimaxxing is not affiliated with PubliBike AG or Velospot. Only enter your number if you want your rides

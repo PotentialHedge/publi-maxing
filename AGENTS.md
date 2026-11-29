@@ -9,7 +9,7 @@
   pay, or change an account. Keep only the user id from `getUserDetails`.
 - **The server never sees a PubliBike token.** Not the phone number, the SMS code or the token:
   the proof hides the token. No server route may accept one. The browser keeps the token for
-  daily sync (on by default) and logs it out when sync is switched off, on logout and on delete.
+  daily sync and logs it out only when the rider switches sync off, logs out or deletes.
 - The site is cross-origin isolated (COOP/COEP) for the TLSNotary WASM: load cross-origin
   things with CORS (`crossOrigin`), or they break.
 - **Privacy:** public views only show riders with `is_public`, and route boards also need

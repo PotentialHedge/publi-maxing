@@ -28,8 +28,8 @@ changes (see "Privacy and PubliBike's terms" in the README).
 All authenticated calls send the header `AuthenticationToken: <authenticationToken>`.
 
 - `GET /pbvsng/session`: 401 when the token is no longer valid.
-- `POST /pbvsng/logoutProcess`: invalidates the token. The browser calls it after the import
-  when daily sync is off, and when a rider stops syncing, logs out or deletes their account.
+- `POST /pbvsng/logoutProcess`: invalidates the token. The browser calls it only when a
+  rider stops syncing, logs out or deletes their account.
 - A connection stays open after a 401 (`Connection: keep-alive` is honoured), so several
   calls fit in one proof.
 

@@ -4,11 +4,10 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { OtpInput } from '@/components/ui/OtpInput';
-import { SwitchField } from '@/components/ui/Switch';
 import { queueImport } from '@/lib/background-import';
 import { formatPhoneInput, normalizePhone } from '@/lib/phone';
 import { proofErrorText, proveHistory, tlsnSupported } from '@/lib/tlsn-browser';
-import { dropHeldLogin, holdLogin, logout, settle, startLogin, VelospotError, verifyOtp } from '@/lib/velospot-browser';
+import { forgetHeldLogin, holdLogin, keepForSync, startLogin, VelospotError, verifyOtp } from '@/lib/velospot-browser';
 
 async function post(url: string, body: unknown) {
   const res = await fetch(url, {
@@ -40,7 +39,6 @@ export function LoginForm() {
   const [loginToken, setLoginToken] = useState('');
   const [code, setCode] = useState('');
   // Daily sync, on by default.
-  const [keep, setKeep] = useState(true);
   const [stage, setStage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
@@ -77,8 +75,8 @@ export function LoginForm() {
         const e164 = normalizePhone(phone);
         if (!e164) throw new Error('That does not look like a phone number. Swiss numbers work as 078 123 45 67.');
         if (!tlsnSupported()) throw new Error(proofErrorText('unsupported'));
-        // A login left on the consent screen in this tab: log it out at PubliBike first.
-        await dropHeldLogin();
+        // A login left on the consent screen in this tab is replaced by this one.
+        forgetHeldLogin();
         setLoginToken(await startLogin(e164).catch(loginError));
         setSentTo(formatPhoneInput(e164));
         setStep('code');
@@ -92,22 +90,16 @@ export function LoginForm() {
         // Prove the account and the newest rides to our server, with the token hidden.
         setStage('Proving your rides to us… (the login stays on this device)');
         const proof = await proveHistory(token, { pagesPerProof: 1, maxProofs: 1 });
-        if (!proof.ok) {
-          await logout(token);
-          throw new Error(proofErrorText(proof.error));
-        }
-        const r = await post('/api/auth/ticket', { ticket: proof.ticket }).catch(async (e) => {
-          await logout(token);
-          throw e;
-        });
+        if (!proof.ok) throw new Error(proofErrorText(proof.error));
+        const r = await post('/api/auth/ticket', { ticket: proof.ticket });
         if (r.known) {
           // A returning rider: catch up on everything since the last import.
           // More than one page new: the rest comes in the background on their profile.
-          if (proof.more) queueImport({ token, keep, startOffset: proof.nextOffset });
-          else await settle(token, keep);
+          if (proof.more) queueImport({ token, startOffset: proof.nextOffset });
+          else keepForSync(token);
         } else {
           // Someone new: nothing is stored until they agree on the consent screen.
-          holdLogin({ token, keep, ticket: proof.ticket });
+          holdLogin({ token, ticket: proof.ticket });
         }
         router.push(r.next);
         router.refresh();
@@ -175,14 +167,6 @@ export function LoginForm() {
           />
         </div>
       )}
-      <div className="rounded-card bg-surface px-5 ring-1 ring-line">
-        <SwitchField
-          label="Keep me synced"
-          hint="Fetch new rides when I visit, once a day. Switch off on shared devices."
-          checked={keep}
-          onCheckedChange={setKeep}
-        />
-      </div>
       {err ? (
         <p id={ids.err} role="alert" className="rounded-xl bg-danger-soft px-4 py-2 text-danger-ink">
           {err}

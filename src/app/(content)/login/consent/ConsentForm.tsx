@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/Button';
 import { SwitchField } from '@/components/ui/Switch';
 import { NICKNAME_HINT } from '@/lib/nickname';
 import { queueImport } from '@/lib/background-import';
-import { dropHeldLogin, forgetHeldLogin, heldLogin } from '@/lib/velospot-browser';
+import { forgetHeldLogin, heldLogin } from '@/lib/velospot-browser';
 
 const noSubscribe = () => () => {};
 // A string snapshot, so useSyncExternalStore sees a stable value.
@@ -39,7 +39,7 @@ export function ConsentForm({ suggestion }: { suggestion: string }) {
     });
     const data = await res.json().catch(() => ({}));
     if (res.status === 410) {
-      await dropHeldLogin();
+      forgetHeldLogin();
       setExpired(true);
     }
     if (!res.ok) {
@@ -48,7 +48,7 @@ export function ConsentForm({ suggestion }: { suggestion: string }) {
       return;
     }
     // The account exists now: the import runs in the background on their profile.
-    queueImport({ token: pending.token, keep: pending.keep });
+    queueImport({ token: pending.token });
     forgetHeldLogin();
     router.push(data.next);
     router.refresh();
@@ -56,7 +56,7 @@ export function ConsentForm({ suggestion }: { suggestion: string }) {
 
   async function onCancel() {
     setBusy(true);
-    await dropHeldLogin();
+    forgetHeldLogin();
     router.push('/');
     router.refresh();
   }

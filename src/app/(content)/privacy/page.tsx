@@ -27,10 +27,9 @@ export default function Privacy() {
         leaves your device either: your browser fetches your rides from PubliBike and proves them to us with TLSNotary,
         a cryptographic proof that shows us the rides but hides the login. To check that proof our server briefly sees
         your PubliBike profile as PubliBike sends it (name, email and so on), keeps only your account id and throws the
-        rest away. With &ldquo;Keep me synced&rdquo; (on unless you switch it off) your browser keeps the login and
-        proves new rides at most once a day when you visit. Anyone with access to that browser could use the login, so
-        switch it off on shared devices. Logging out, deleting your account or switching sync off logs it out at
-        PubliBike. We use no ad trackers.
+        rest away. Your browser keeps the login and proves new rides at most once a day when you visit. Anyone with
+        access to that browser could use the login, so log out on shared devices. Logging out, deleting your account or
+        switching sync off logs it out at PubliBike. We use no ad trackers.
       </p>
       <h2>Analytics</h2>
       <p>
