@@ -35,7 +35,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
       </p>
       <LoginForm />
       <details className="group mt-6 text-sm text-muted">
-        <summary className="cursor-pointer text-center font-bold text-accent underline">More</summary>
+        <summary className="cursor-pointer font-bold text-accent underline">Details</summary>
         <div className="mt-3 space-y-2">
           <p>
             Your browser logs in to PubliBike directly: the number, the SMS code and the login never reach our server.
