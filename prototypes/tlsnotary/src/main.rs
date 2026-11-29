@@ -33,7 +33,7 @@ use tokio::io::{AsyncRead, AsyncWrite, DuplexStream, ReadBuf};
 use tokio_util::compat::{FuturesAsyncReadCompatExt, TokioAsyncReadCompatExt};
 
 use tlsn::{
-    Session,
+    Session, SessionConfig,
     config::{
         prove::ProveConfig,
         prover::ProverConfig,
@@ -71,6 +71,9 @@ struct Args {
     /// MPC only: most bytes the prover may receive.
     #[arg(long, default_value_t = 32 * 1024)]
     max_recv: usize,
+    /// Session mux stream limit (both sides must agree). Default is the library's 512.
+    #[arg(long)]
+    streams: Option<usize>,
     /// Without a token: the public path to fetch (under the API base), to test bigger responses.
     #[arg(long, default_value = "/session")]
     path: String,
@@ -103,12 +106,14 @@ async fn main() -> Result<()> {
     };
 
     let t0 = Instant::now();
-    let (_, transcript) =
-        tokio::try_join!(prover(p, &args, token.as_deref(), &paths), verifier(v))?;
+    let (_, transcript) = tokio::try_join!(
+        prover(p, &args, token.as_deref(), &paths),
+        verifier(v, &args)
+    )?;
     let took = t0.elapsed();
 
-    let sent = redacted(transcript.sent_unsafe());
-    let recv = redacted(transcript.received_unsafe());
+    let sent = redacted(&transcript.sent_unsafe(transcript.len_sent())?);
+    let recv = redacted(&transcript.received_unsafe(transcript.len_received())?);
     println!("--- what the verifier (our server) saw, sent ---\n{sent}");
     println!("--- received ---\n{}", truncate(&recv, 3000));
     if let Some(n) = count_rides(&recv) {
@@ -130,7 +135,7 @@ async fn prover<T: AsyncRead + AsyncWrite + Send + Unpin + 'static>(
     token: Option<&str>,
     paths: &[String],
 ) -> Result<()> {
-    let session = Session::new(socket.compat());
+    let session = Session::new_with_config(socket.compat(), session_config(args)?);
     let (driver, mut handle) = session.split();
     let driver_task = tokio::spawn(driver);
 
@@ -147,6 +152,7 @@ async fn prover<T: AsyncRead + AsyncWrite + Send + Unpin + 'static>(
                 .max_recv_data(args.max_recv)
                 .build()?;
             let tcp = tokio::net::TcpStream::connect((HOST, 443)).await?;
+            tcp.set_nodelay(true)?;
             let (conn, prover) = new.commit(cfg).await?.connect(tls, tcp.compat())?;
             let task = tokio::spawn(prover.into_future());
             requests(TokioIo::new(conn.compat()), token, paths).await?;
@@ -222,8 +228,16 @@ where
     Ok(())
 }
 
-async fn verifier(socket: DuplexStream) -> Result<PartialTranscript> {
-    let session = Session::new(socket.compat());
+fn session_config(args: &Args) -> Result<SessionConfig> {
+    let mut b = SessionConfig::builder();
+    if let Some(n) = args.streams {
+        b = b.max_num_streams(n);
+    }
+    Ok(b.build()?)
+}
+
+async fn verifier(socket: DuplexStream, args: &Args) -> Result<PartialTranscript> {
+    let session = Session::new_with_config(socket.compat(), session_config(args)?);
     let (driver, mut handle) = session.split();
     let driver_task = tokio::spawn(driver);
 
@@ -244,6 +258,7 @@ async fn verifier(socket: DuplexStream) -> Result<PartialTranscript> {
         VerifierCommitStart::Proxy(v) => {
             // Our server is the relay: it only ever connects to velospot.info.
             let tcp = tokio::net::TcpStream::connect((HOST, 443)).await?;
+            tcp.set_nodelay(true)?;
             v.accept().await?.run(tcp.compat()).await?
         }
     };
