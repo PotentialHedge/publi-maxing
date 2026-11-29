@@ -1,23 +1,23 @@
-# Builds the TLSNotary browser package (tlsn-wasm) from the tlsn repo, for the sync
-# prototype (prototypes/tlsnotary). npm only has tlsn-wasm up to alpha.15, so we build
-# the version we pin ourselves. The package ends up as a workflow artifact.
+# Builds the TLSNotary browser package (tlsn-wasm) for the ride sync, with our small
+# patch (services/tlsn-verifier/patches: several requests per proof), and publishes it
+# as a GitHub release asset. The app downloads that asset and checks its sha256
+# (scripts/tlsn-wasm-fetch.sh), so a build is pinned once it is in the repo.
 name: tlsn-wasm
 
 on:
   workflow_dispatch:
-    inputs:
-      tlsn_ref:
-        description: tlsn tag to build
-        default: v0.1.0-beta.1
   push:
-    branches: [tlsnotary-prototype]
-    paths: [.github/workflows/tlsn-wasm.yml]
+    branches: [main, tlsn-sync]
+    paths:
+      - .github/workflows/tlsn-wasm.yml
+      - services/tlsn-verifier/patches/**
 
 permissions:
-  contents: read
+  contents: write
 
 env:
-  TLSN_REF: ${{ inputs.tlsn_ref || 'v0.1.0-beta.1' }}
+  # Keep in step with the tlsn tag in services/tlsn-verifier/Cargo.toml.
+  TLSN_REF: v0.1.0-beta.1
   # tlsn's crates/wasm asks for plain `nightly`; pin one from just before the beta.1 tag
   # so the build doesn't change under us. RUSTUP_TOOLCHAIN overrides its rust-toolchain file.
   RUSTUP_TOOLCHAIN: nightly-2026-11-13
@@ -28,13 +28,41 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
+      - uses: actions/checkout@v6
+        with:
+          path: app
+
+      - name: Release name
+        id: name
+        run: |
+          p=$(cat app/services/tlsn-verifier/patches/*.patch | sha256sum | cut -c1-8)
+          echo "tag=tlsn-wasm-$TLSN_REF-p$p" >> "$GITHUB_OUTPUT"
+
+      - name: Already published?
+        id: exists
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "${{ steps.name.outputs.tag }}" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "yes=1" >> "$GITHUB_OUTPUT"
+            echo "Release ${{ steps.name.outputs.tag }} exists, nothing to build." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
       - name: Check out tlsn ${{ env.TLSN_REF }}
+        if: ${{ !steps.exists.outputs.yes }}
         uses: actions/checkout@v6
         with:
           repository: tlsnotary/tlsn
           ref: ${{ env.TLSN_REF }}
+          path: tlsn
+
+      - name: Apply our patches
+        if: ${{ !steps.exists.outputs.yes }}
+        working-directory: tlsn
+        run: for p in ../app/services/tlsn-verifier/patches/*.patch; do git apply --verbose "$p"; done
 
       - name: Install ${{ env.RUSTUP_TOOLCHAIN }}
+        if: ${{ !steps.exists.outputs.yes }}
         uses: dtolnay/rust-toolchain@master
         with:
           toolchain: ${{ env.RUSTUP_TOOLCHAIN }}
@@ -42,31 +70,43 @@ jobs:
           components: rust-src
 
       - uses: Swatinem/rust-cache@v2.9.1
+        if: ${{ !steps.exists.outputs.yes }}
         with:
-          key: ${{ env.TLSN_REF }}-${{ env.RUSTUP_TOOLCHAIN }}
+          workspaces: tlsn
+          key: ${{ steps.name.outputs.tag }}-${{ env.RUSTUP_TOOLCHAIN }}
 
       - name: Install wasm-pack ${{ env.WASM_PACK_VERSION }}
+        if: ${{ !steps.exists.outputs.yes }}
         run: cargo install wasm-pack --version "$WASM_PACK_VERSION" --locked
 
       - name: Build
-        working-directory: crates/wasm
+        if: ${{ !steps.exists.outputs.yes }}
+        working-directory: tlsn/crates/wasm
         run: ./build.sh
 
-      - name: Sizes
-        working-directory: crates/wasm/pkg
+      - name: Pack
+        if: ${{ !steps.exists.outputs.yes }}
+        working-directory: tlsn/crates/wasm
         run: |
+          grep -q 'send_requests' pkg/tlsn_wasm.d.ts || { echo "patch missing from the build"; exit 1; }
+          tar --sort=name --owner=0 --group=0 --mtime='2000-01-01' -czf "$GITHUB_WORKSPACE/tlsn-wasm.tgz" -C pkg .
+          cd "$GITHUB_WORKSPACE"
+          sha256sum tlsn-wasm.tgz | tee tlsn-wasm.tgz.sha256
           {
-            echo "### tlsn-wasm $TLSN_REF ($RUSTUP_TOOLCHAIN)"
+            echo "### ${{ steps.name.outputs.tag }}"
             echo '```'
-            ls -l
-            echo
-            echo "tlsn_wasm_bg.wasm gzipped: $(gzip -9c tlsn_wasm_bg.wasm | wc -c) bytes"
-            echo "tlsn_wasm_bg.wasm brotli:  $( (command -v brotli >/dev/null && brotli -c -q 11 tlsn_wasm_bg.wasm | wc -c) || echo n/a) bytes"
+            ls -l tlsn/crates/wasm/pkg
+            echo "wasm gzipped: $(gzip -9c tlsn/crates/wasm/pkg/tlsn_wasm_bg.wasm | wc -c) bytes"
+            cat tlsn-wasm.tgz.sha256
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - uses: actions/upload-artifact@v7
-        with:
-          name: tlsn-wasm-${{ env.TLSN_REF }}
-          path: crates/wasm/pkg
-          if-no-files-found: error
+      - name: Publish release
+        if: ${{ !steps.exists.outputs.yes }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${{ steps.name.outputs.tag }}" tlsn-wasm.tgz tlsn-wasm.tgz.sha256 \
+            -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --title "${{ steps.name.outputs.tag }}" \
+            --notes "tlsn-wasm $TLSN_REF built with $RUSTUP_TOOLCHAIN and wasm-pack $WASM_PACK_VERSION, plus services/tlsn-verifier/patches. Used by scripts/tlsn-wasm-fetch.sh."
