@@ -10,11 +10,12 @@ import { Button } from '@/components/ui/Button';
 import { Eyebrow } from '@/components/ui/Card';
 import { Combobox } from '@/components/ui/Combobox';
 import { Segmented } from '@/components/ui/Segmented';
+import { SwitchField } from '@/components/ui/Switch';
 import type { City } from '@/lib/cities';
 import { cn } from '@/lib/cn';
 import { clock, km, stationShort, VEHICLE } from '@/lib/format';
 import { decodePolyline } from '@/lib/polyline';
-import type { PopularRoute, StationPoint } from '@/server/stats';
+import type { PodiumRoute, PopularRoute, StationPoint } from '@/server/stats';
 import { parseTop, TOP_CHOICES, type Top } from './top';
 import { useSheet } from './useSheet';
 
@@ -34,6 +35,9 @@ type Coords = [number, number][];
 type Pair = { fromId: string; toId: string };
 const pairKey = (p: Pair) => `${p.fromId}>${p.toId}`;
 
+/** Medal colours, as on the boards (`Board`): gold for #1, silver for #2. */
+const SILVER = '#c9c3cc';
+
 function cssVar(name: string) {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || '#ff4fb8';
 }
@@ -43,6 +47,7 @@ export function RouteDuel({
   cities,
   stations,
   popular,
+  podium,
   initialTop,
   initialFrom,
   initialTo,
@@ -52,6 +57,8 @@ export function RouteDuel({
   cities: readonly City[];
   stations: StationPoint[];
   popular: PopularRoute[];
+  /** The signed-in rider's #1 and #2 routes here (null when nobody is signed in). */
+  podium: PodiumRoute[] | null;
   initialTop: Top;
   initialFrom: string | null;
   initialTo: string | null;
@@ -99,21 +106,55 @@ export function RouteDuel({
   }, [key, sheetEl, sheetHeadEl]);
   const tops = popular.slice(0, top);
   const topsRef = useRef(tops);
-  // Road geometry per station pair; a straight line until it arrives.
-  const [paths, setPaths] = useState<Record<string, Coords>>({});
+  const [showPodium, setShowPodium] = useState(true);
+  const podiumShown = showPodium ? (podium ?? []) : [];
+  const podiumRef = useRef(podiumShown);
+  // Road geometry per station pair; a straight line until it arrives. The podium routes bring
+  // theirs along (there can be hundreds, too many to ask for one by one).
+  const [paths, setPaths] = useState<Record<string, Coords>>(() =>
+    Object.fromEntries((podium ?? []).flatMap((r) => (r.polyline ? [[pairKey(r), decodePolyline(r.polyline)]] : []))),
+  );
   const pathsRef = useRef(paths);
   const asked = useRef(new Set<string>());
-  const want = useCallback((p: Pair) => {
+  // Arrivals are drawn in batches, so hundreds of podium paths don't redraw the map hundreds of times.
+  const arrived = useRef<Record<string, Coords>>({});
+  const flushAt = useRef<number | null>(null);
+  const fetchPath = useCallback(async (p: Pair) => {
     const k = pairKey(p);
-    if (asked.current.has(k)) return;
-    asked.current.add(k);
-    fetch(`/api/path?from=${p.fromId}&to=${p.toId}`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d: { polyline: string } | null) => {
-        if (d?.polyline) setPaths((prev) => ({ ...prev, [k]: decodePolyline(d.polyline) }));
-      })
-      .catch(() => {});
+    const d = await fetch(`/api/path?from=${p.fromId}&to=${p.toId}`)
+      .then((r) => (r.ok ? (r.json() as Promise<{ polyline: string }>) : null))
+      .catch(() => null);
+    if (!d?.polyline) return;
+    arrived.current[k] = decodePolyline(d.polyline);
+    flushAt.current ??= window.setTimeout(() => {
+      const batch = arrived.current;
+      arrived.current = {};
+      flushAt.current = null;
+      setPaths((prev) => ({ ...prev, ...batch }));
+    }, 400);
   }, []);
+  /** Fetch these pairs' road paths (each once), a few at a time, in the order given. */
+  const want = useCallback(
+    (pairs: Pair[], parallel = 6) => {
+      const queue = pairs.filter((p) => {
+        const k = pairKey(p);
+        if (asked.current.has(k)) return false;
+        asked.current.add(k);
+        return true;
+      });
+      const worker = async () => {
+        for (let p = queue.shift(); p; p = queue.shift()) await fetchPath(p);
+      };
+      for (let i = 0; i < Math.min(parallel, queue.length); i++) void worker();
+    },
+    [fetchPath],
+  );
+  useEffect(
+    () => () => {
+      if (flushAt.current) clearTimeout(flushAt.current);
+    },
+    [],
+  );
 
   const pick = useCallback(
     (id: string) => {
@@ -172,6 +213,25 @@ export function RouteDuel({
         m.addSource('stations', { type: 'geojson', data: geojson(stations, sel.current) });
         m.addSource('route', { type: 'geojson', data: line(byId, sel.current, pathsRef.current) });
         m.addSource('tops', { type: 'geojson', data: topLines(byId, topsRef.current, pathsRef.current) });
+        // The rider's own #1 (gold) and #2 (silver) routes, solid, under everything else; gold on top.
+        m.addSource('podium', { type: 'geojson', data: podiumLines(byId, podiumRef.current, pathsRef.current) });
+        m.addLayer({
+          id: 'podium',
+          type: 'line',
+          source: 'podium',
+          layout: { 'line-cap': 'round', 'line-join': 'round', 'line-sort-key': ['-', 3, ['get', 'rank']] },
+          paint: {
+            'line-color': ['match', ['get', 'rank'], 1, cssVar('--gold'), SILVER],
+            'line-width': ['interpolate', ['linear'], ['zoom'], 11, 2, 15, 4],
+            'line-opacity': 0.85,
+          },
+        });
+        m.addLayer({
+          id: 'podium-hit',
+          type: 'line',
+          source: 'podium',
+          paint: { 'line-color': '#000', 'line-opacity': 0, 'line-width': 14 },
+        });
         m.addLayer({
           id: 'tops',
           type: 'line',
@@ -276,7 +336,7 @@ export function RouteDuel({
           if (d <= r && (!best || d < best.d)) best = { id: String(id), d };
         }
         if (best) return pick(best.id);
-        const p = m.queryRenderedFeatures(e.point, { layers: ['tops-hit'] })[0]?.properties;
+        const p = m.queryRenderedFeatures(e.point, { layers: ['tops-hit', 'podium-hit'] })[0]?.properties;
         if (p?.from && p?.to) {
           setFrom(String(p.from));
           setTo(String(p.to));
@@ -284,29 +344,42 @@ export function RouteDuel({
         }
       });
       popup.current = new ml.Popup({ closeButton: false, closeOnClick: false, offset: 12, className: 'pm-popup' });
+      // Hovering a top route or one of your podium routes: draw it solid and say what it is.
       let hovered = '';
-      m.on('mousemove', 'tops-hit', (e) => {
-        const p = e.features?.[0]?.properties;
-        if (!p?.from || !p?.to) return;
-        m.getCanvas().style.cursor = 'pointer';
-        const pair = { fromId: String(p.from), toId: String(p.to) };
-        popup.current?.setLngLat(e.lngLat);
-        if (pairKey(pair) === hovered) return;
-        hovered = pairKey(pair);
-        const rank = popular.findIndex((t) => pairKey(t) === hovered);
-        if (rank < 0) return;
-        const coords = coordsFor(byId, pair, pathsRef.current);
-        (m.getSource('hover') as GeoJSONSource | undefined)?.setData(hoverData(coords));
-        popup.current?.setDOMContent(hoverCard(popular[rank], rank + 1)).addTo(m);
-      });
-      m.on('mouseleave', 'tops-hit', () => {
-        m.getCanvas().style.cursor = '';
+      const unhover = () => {
+        if (!hovered) return;
         hovered = '';
         (m.getSource('hover') as GeoJSONSource | undefined)?.setData(EMPTY);
         popup.current?.remove();
+      };
+      m.on('mousemove', (e) => {
+        if (!m.getLayer('stations')) return;
+        const f = m.queryRenderedFeatures(e.point, { layers: ['stations', 'tops-hit', 'podium-hit'] });
+        const hit = f.find((x) => x.layer.id !== 'stations');
+        m.getCanvas().style.cursor = f.length ? 'pointer' : '';
+        const p = hit?.properties;
+        if (!hit || !p?.from || !p?.to) return unhover();
+        const pair = { fromId: String(p.from), toId: String(p.to) };
+        const k = `${hit.layer.id}:${pairKey(pair)}`;
+        popup.current?.setLngLat(e.lngLat);
+        if (k === hovered) return;
+        let card: HTMLElement | null = null;
+        if (hit.layer.id === 'tops-hit') {
+          const rank = popular.findIndex((t) => pairKey(t) === pairKey(pair));
+          if (rank >= 0) card = hoverCard(popular[rank], rank + 1);
+        } else {
+          const r = podiumRef.current.find((t) => pairKey(t) === pairKey(pair));
+          if (r) card = podiumCard(r, byId);
+        }
+        if (!card) return unhover();
+        hovered = k;
+        (m.getSource('hover') as GeoJSONSource | undefined)?.setData(hoverData(coordsFor(byId, pair, pathsRef.current)));
+        popup.current?.setDOMContent(card).addTo(m);
       });
-      m.on('mouseenter', 'stations', () => (m.getCanvas().style.cursor = 'pointer'));
-      m.on('mouseleave', 'stations', () => (m.getCanvas().style.cursor = ''));
+      m.on('mouseout', () => {
+        m.getCanvas().style.cursor = '';
+        unhover();
+      });
       onScheme = () => m.setStyle(style());
       mq.addEventListener('change', onScheme);
     });
@@ -320,29 +393,35 @@ export function RouteDuel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Ask for road paths of what is on screen.
+  // Ask for road paths of what is on screen. Podium routes mostly bring theirs; the rest
+  // (pairs not precomputed yet) load in the background, gold first.
   useEffect(() => {
-    if (from && to) want({ fromId: from, toId: to });
+    if (from && to) want([{ fromId: from, toId: to }]);
   }, [from, to, want]);
   useEffect(() => {
-    for (const t of popular.slice(0, top)) want(t);
+    want(popular.slice(0, top));
   }, [top, popular, want]);
+  useEffect(() => {
+    if (!showPodium || !podium) return;
+    const missing = podium.filter((r) => !r.polyline).sort((a, b) => a.rank - b.rank);
+    want(missing, 3);
+  }, [showPodium, podium, want]);
 
-  // Show or hide everyone's top routes; redraw lines when road paths arrive.
+  // Show or hide everyone's top routes and your podium; redraw lines when road paths arrive.
   useEffect(() => {
     topsRef.current = popular.slice(0, top);
+    podiumRef.current = podiumShown;
     pathsRef.current = paths;
     // Not isStyleLoaded(): it is false while tiles load. Before the layers exist, addLayers reads the refs.
     const m = map.current;
     if (!m?.getSource('tops')) return;
-    if (!top) {
-      (m.getSource('hover') as GeoJSONSource | undefined)?.setData(EMPTY);
-      popup.current?.remove();
-    }
+    (m.getSource('hover') as GeoJSONSource | undefined)?.setData(EMPTY);
+    popup.current?.remove();
     (m.getSource('tops') as GeoJSONSource | undefined)?.setData(topLines(byId, topsRef.current, paths));
+    (m.getSource('podium') as GeoJSONSource | undefined)?.setData(podiumLines(byId, podiumRef.current, paths));
     (m.getSource('route') as GeoJSONSource | undefined)?.setData(line(byId, sel.current, paths));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [top, paths]);
+  }, [top, paths, showPodium]);
 
   // Repaint selection.
   useEffect(() => {
@@ -442,6 +521,31 @@ export function RouteDuel({
               onChange={(v) => setTop(parseTop(v))}
             />
           </div>
+
+          {podium ? (
+            <SwitchField
+              label="Your records"
+              hint={
+                podium.length ? (
+                  <>
+                    <span className="mr-1 inline-block h-1 w-4 rounded-full bg-gold align-middle" aria-hidden="true" />
+                    #1 on {podium.filter((r) => r.rank === 1).length}
+                    <span
+                      className="mr-1 ml-3 inline-block h-1 w-4 rounded-full align-middle"
+                      style={{ background: SILVER }}
+                      aria-hidden="true"
+                    />
+                    #2 on {podium.filter((r) => r.rank === 2).length}
+                  </>
+                ) : (
+                  `No #1 or #2 route in ${city.name} yet.`
+                )
+              }
+              checked={showPodium}
+              onCheckedChange={setShowPodium}
+              disabled={!podium.length}
+            />
+          ) : null}
 
           <div className="mt-4 grid grid-cols-[1fr_auto] items-end gap-x-2 gap-y-3">
             <div>
@@ -656,6 +760,37 @@ function hoverCard(r: PopularRoute, rank: number) {
   sub.textContent = `${r.rides} rides · ${r.riders} riders${r.bestS ? ` · best ${clock(r.bestS)}` : ''}`;
   el.append(route, sub);
   return el;
+}
+
+/** Popup for one of your podium routes: your place and your best time. */
+function podiumCard(r: PodiumRoute, byId: Map<string, StationPoint>) {
+  const el = document.createElement('div');
+  const route = document.createElement('p');
+  route.className = 'font-bold';
+  const name = (id: string) => stationShort(byId.get(id)?.name ?? '');
+  route.textContent = `${name(r.fromId)} → ${name(r.toId)}`;
+  const sub = document.createElement('p');
+  sub.className = 'text-sm text-muted';
+  sub.textContent = `You're #${r.rank} · best ${clock(r.bestS)}`;
+  el.append(route, sub);
+  return el;
+}
+
+function podiumLines(byId: Map<string, StationPoint>, routes: PodiumRoute[], paths: Record<string, Coords>) {
+  return {
+    type: 'FeatureCollection' as const,
+    features: routes.flatMap((r) => {
+      const coordinates = coordsFor(byId, r, paths);
+      if (!coordinates) return [];
+      return [
+        {
+          type: 'Feature' as const,
+          geometry: { type: 'LineString' as const, coordinates },
+          properties: { from: r.fromId, to: r.toId, rank: r.rank },
+        },
+      ];
+    }),
+  };
 }
 
 function coordsFor(byId: Map<string, StationPoint>, p: Pair, paths: Record<string, Coords>): Coords | null {

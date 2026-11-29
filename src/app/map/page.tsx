@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { AddRidesButton } from '@/components/AddRidesButton';
 import { CITIES, cityById, cityBySlug, DEFAULT_CITY } from '@/lib/cities';
 import { currentRider } from '@/server/session';
-import { cityStations, homeCityId, popularRoutes, routeBoard, stationRegion } from '@/server/stats';
+import { cityStations, homeCityId, podiumRoutes, popularRoutes, routeBoard, stationRegion } from '@/server/stats';
 import { RouteDuel } from './RouteDuel';
 import { parseTop, TOP_MAX } from './top';
 
@@ -26,7 +26,11 @@ export default async function RoutesPage({
     (sp.from ? cityById(await stationRegion(sp.from)) : null) ??
     (rider ? cityById(await homeCityId(rider.id)) : null) ??
     DEFAULT_CITY;
-  const [stations, popular] = await Promise.all([cityStations(city), popularRoutes(city, TOP_MAX)]);
+  const [stations, popular, podium] = await Promise.all([
+    cityStations(city),
+    popularRoutes(city, TOP_MAX),
+    rider ? podiumRoutes(rider.id, city) : null,
+  ]);
   const valid = (id?: string) => (id && stations.some((s) => s.id === id) ? id : null);
   const from = valid(sp.from);
   const to = valid(sp.to);
@@ -40,6 +44,7 @@ export default async function RoutesPage({
         cities={CITIES}
         stations={stations}
         popular={popular}
+        podium={podium}
         initialTop={parseTop(sp.top)}
         initialFrom={from}
         initialTo={to}

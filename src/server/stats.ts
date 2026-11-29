@@ -237,6 +237,37 @@ export async function popularRoutes(city: City, limit = 12): Promise<PopularRout
     order by rides desc, riders desc limit ${limit}`);
 }
 
+/** A route where the rider holds the fastest (1) or second-fastest (2) time. */
+export type PodiumRoute = { fromId: string; toId: string; rank: 1 | 2; bestS: number; polyline: string | null };
+
+/**
+ * The routes in a city where the rider's best time is #1 or #2, ranked like the map's
+ * "Fastest" board (against riders shown on route boards; the rider always counts). Only for
+ * the rider themselves: it maps out where they ride. Comes with the road paths, as there can
+ * be hundreds.
+ */
+export async function podiumRoutes(riderId: string, city: City): Promise<PodiumRoute[]> {
+  return rows<PodiumRoute>(sql`
+    with mine as (
+      select x.start_station_id as f, x.end_station_id as t, min(x.duration_s) as best
+      from rides x join stations a on a.id = x.start_station_id join stations b on b.id = x.end_station_id
+      where x.rider_id = ${riderId} and not x.implausible and a.region_id = ${city.id} and b.region_id = ${city.id}
+      group by 1, 2),
+    others as (
+      select x.start_station_id as f, x.end_station_id as t, min(x.duration_s) as best
+      from rides x join riders r on r.id = x.rider_id
+        join mine m on m.f = x.start_station_id and m.t = x.end_station_id
+      where not x.implausible and r.is_public and r.show_on_routes and r.id <> ${riderId}
+      group by x.start_station_id, x.end_station_id, x.rider_id),
+    ranked as (
+      select m.f, m.t, m.best,
+        (select count(*) from others o where o.f = m.f and o.t = m.t and o.best < m.best)::int + 1 as rank
+      from mine m)
+    select k.f as "fromId", k.t as "toId", k.rank, k.best::int as "bestS", p.polyline
+    from ranked k left join road_paths p on p.from_id = k.f and p.to_id = k.t
+    where k.rank <= 2`);
+}
+
 /** Everything /me and /u/<nickname> show. */
 export async function riderStats(riderId: string) {
   const [tot] = await rows<{
