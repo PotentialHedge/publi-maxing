@@ -3,6 +3,7 @@ import { cookies } from 'next/headers';
 import { Board } from '@/components/Board';
 import { CityPicker } from '@/components/CityPicker';
 import { CollapsibleBoard } from '@/components/CollapsibleBoard';
+import { CopyProfileLink } from '@/components/CopyProfileLink';
 import { Button } from '@/components/ui/Button';
 import { Segmented } from '@/components/ui/Segmented';
 import { Stat } from '@/components/ui/Stat';
@@ -118,20 +119,23 @@ export default async function Home({
       </div>
 
       {rider && b.you?.time ? (
-        <p className="rounded-card bg-accent-soft px-5 py-3 ring-1 ring-accent">
-          {rider.isPublic ? 'You are' : 'You would be'} <strong>#{b.you.time.rank}</strong> by time and{' '}
-          <strong>#{b.you.rides?.rank}</strong> by rides ({city ? `${city.name}, ` : ''}
-          {WINDOW_LABEL[w].toLowerCase()}).
-          {!rider.isPublic ? (
-            <>
-              {' '}
-              You are hidden from the board.{' '}
-              <Link href="/me#settings" className="font-bold underline">
-                Go public
-              </Link>
-            </>
-          ) : null}
-        </p>
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-card bg-accent-soft px-5 py-3 ring-1 ring-accent">
+          <p>
+            {rider.isPublic ? 'You are' : 'You would be'} <strong>#{b.you.time.rank}</strong> by time and{' '}
+            <strong>#{b.you.rides?.rank}</strong> by rides ({city ? `${city.name}, ` : ''}
+            {WINDOW_LABEL[w].toLowerCase()}).
+            {!rider.isPublic ? (
+              <>
+                {' '}
+                You are hidden from the board.{' '}
+                <Link href="/me#settings" className="font-bold underline">
+                  Go public
+                </Link>
+              </>
+            ) : null}
+          </p>
+          {rider.isPublic ? <CopyProfileLink nickname={rider.nickname} /> : null}
+        </div>
       ) : null}
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
