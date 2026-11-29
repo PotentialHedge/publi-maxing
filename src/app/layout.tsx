@@ -20,6 +20,7 @@ export const metadata: Metadata = {
     'Who rides PubliBike the most? Leaderboards for Zürich, Bern, Basel and every other PubliBike town, route records and personal stats. Unofficial, not affiliated with PubliBike.',
   openGraph: { siteName: 'publimaxxing', locale: 'en_CH', type: 'website' },
   twitter: { card: 'summary_large_image' },
+  appleWebApp: { title: 'publimaxxing', statusBarStyle: 'black' },
 };
 
 export const viewport: Viewport = {
