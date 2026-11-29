@@ -5,6 +5,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { OtpInput } from '@/components/ui/OtpInput';
 import { SwitchField } from '@/components/ui/Switch';
+import { queueImport } from '@/lib/background-import';
 import { formatPhoneInput, normalizePhone } from '@/lib/phone';
 import { proofErrorText, proveHistory, tlsnSupported } from '@/lib/tlsn-browser';
 import { dropHeldLogin, holdLogin, logout, settle, startLogin, VelospotError, verifyOtp } from '@/lib/velospot-browser';
@@ -101,11 +102,9 @@ export function LoginForm() {
         });
         if (r.known) {
           // A returning rider: catch up on everything since the last import.
-          if (proof.more) {
-            setStage('Fetching your new rides…');
-            await proveHistory(token, { pagesPerProof: 5, maxProofs: 20, startOffset: proof.nextOffset });
-          }
-          await settle(token, keep);
+          // More than one page new: the rest comes in the background on their profile.
+          if (proof.more) queueImport({ token, keep, startOffset: proof.nextOffset });
+          else await settle(token, keep);
         } else {
           // Someone new: nothing is stored until they agree on the consent screen.
           holdLogin({ token, keep, ticket: proof.ticket });

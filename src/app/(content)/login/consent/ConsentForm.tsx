@@ -6,8 +6,8 @@ import { useId, useState, useSyncExternalStore } from 'react';
 import { Button } from '@/components/ui/Button';
 import { SwitchField } from '@/components/ui/Switch';
 import { NICKNAME_HINT } from '@/lib/nickname';
-import { proofErrorText, proveHistory } from '@/lib/tlsn-browser';
-import { dropHeldLogin, forgetHeldLogin, heldLogin, settle } from '@/lib/velospot-browser';
+import { queueImport } from '@/lib/background-import';
+import { dropHeldLogin, forgetHeldLogin, heldLogin } from '@/lib/velospot-browser';
 
 const noSubscribe = () => () => {};
 // A string snapshot, so useSyncExternalStore sees a stable value.
@@ -22,7 +22,6 @@ export function ConsentForm({ suggestion }: { suggestion: string }) {
   const held = useSyncExternalStore(noSubscribe, heldLoginRaw, () => undefined);
   const [expired, setExpired] = useState(false);
   const pending = expired || held === undefined ? (held === undefined ? undefined : null) : parse(held);
-  const [progress, setProgress] = useState<string | null>(null);
   const [agree, setAgree] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -48,16 +47,10 @@ export function ConsentForm({ suggestion }: { suggestion: string }) {
       setBusy(false);
       return;
     }
-    // The account exists now: prove the whole ride history, a few pages per proof.
-    setProgress('Proving your rides to us… the login stays on this device.');
-    const r = await proveHistory(pending.token, {
-      pagesPerProof: 5,
-      maxProofs: 40,
-      onProgress: (n) => setProgress(`Imported ${n} rides so far…`),
-    });
-    await settle(pending.token, pending.keep);
+    // The account exists now: the import runs in the background on their profile.
+    queueImport({ token: pending.token, keep: pending.keep });
     forgetHeldLogin();
-    router.push(r.ok ? data.next : `/me?import=failed&why=${encodeURIComponent(proofErrorText(r.error))}`);
+    router.push(data.next);
     router.refresh();
   }
 
@@ -142,13 +135,8 @@ export function ConsentForm({ suggestion }: { suggestion: string }) {
         </p>
       ) : null}
       <Button type="submit" size="lg" className="w-full" disabled={busy || !agree}>
-        {busy ? 'Importing your rides… (up to a few minutes)' : 'Import my rides'}
+        {busy ? 'Creating your profile…' : 'Import my rides'}
       </Button>
-      {progress ? (
-        <p role="status" className="text-center text-sm text-muted">
-          {progress}
-        </p>
-      ) : null}
       <Button type="button" variant="ghost" className="w-full" disabled={busy} onClick={onCancel}>
         Cancel, import nothing
       </Button>
