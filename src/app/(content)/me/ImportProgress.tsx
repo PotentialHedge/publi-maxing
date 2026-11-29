@@ -1,17 +1,14 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
-import { useEffect, useSyncExternalStore } from 'react';
-import { importState, resumeImport, subscribeImport } from '@/lib/background-import';
+import { useSyncExternalStore } from 'react';
+import { importState, subscribeImport } from '@/lib/background-import';
 
 /**
- * Runs a queued ride import and shows how far it got; the page refreshes as rides come in.
+ * How far the ride import got (`ImportRunner` runs it); the page refreshes as rides come in.
  * `partial`: an earlier first import was cut short (and nothing runs here now).
  */
 export function ImportProgress({ partial }: { partial: boolean }) {
-  const router = useRouter();
   const s = useSyncExternalStore(subscribeImport, importState, () => null);
-  useEffect(() => resumeImport(() => router.refresh()), [router]);
   if (!s)
     return partial ? (
       <p role="status" className="rounded-card bg-surface-2 px-5 py-3">
@@ -24,8 +21,8 @@ export function ImportProgress({ partial }: { partial: boolean }) {
       <p role="status" className="flex items-center gap-3 rounded-card bg-accent-soft px-5 py-3">
         <span className="size-3 shrink-0 animate-pulse rounded-full bg-accent" aria-hidden="true" />
         <span>
-          Importing your rides{s.added ? `: ${s.added} so far` : ''}… Keep this tab open. The login stays on this
-          device.
+          Importing your rides{s.added ? `: ${s.added} so far` : ''}… You can look around meanwhile; keep this tab open.
+          The login stays on this device.
         </span>
       </p>
     );

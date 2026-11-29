@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import { Hind } from 'next/font/google';
 import { Analytics } from '@/components/Analytics';
 import { AutoSync } from '@/components/AutoSync';
+import { ImportRunner } from '@/components/ImportRunner';
 import { Disclaimer } from '@/components/Disclaimer';
 import { SiteHeader } from '@/components/SiteHeader';
 import { TooltipProvider } from '@/components/ui/Tooltip';
@@ -40,6 +41,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         </TooltipProvider>
         <Analytics />
         <AutoSync />
+        <ImportRunner />
       </body>
     </html>
   );
