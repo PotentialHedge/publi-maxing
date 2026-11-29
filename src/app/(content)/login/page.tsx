@@ -28,15 +28,31 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
       </div>
       <h1 className="text-center text-4xl font-bold">Log in to max</h1>
       <p className="mt-3 text-center text-muted">
-        Use the phone number of your PubliBike account. Your browser logs in to PubliBike directly: the number and the
-        SMS code never reach our server, and neither does your PubliBike login: your browser proves your rides to us
-        with a cryptographic proof. Nothing is imported until you agree on the next screen.
+        With your PubliBike phone number. Your login never leaves this device.
       </p>
       <p role="note" className="mt-4 rounded-card bg-surface-2 px-4 py-3 text-center text-sm">
-        <strong>This is not the PubliBike website.</strong> publimaxxing is an independent fan project, not affiliated
-        with PubliBike AG or Velospot. Only enter your number here if you want your rides on these boards.
+        <strong>Not the PubliBike website:</strong> an independent fan project.
       </p>
       <LoginForm />
+      <details className="group mt-6 text-sm text-muted">
+        <summary className="cursor-pointer text-center font-bold text-accent underline">More</summary>
+        <div className="mt-3 space-y-2">
+          <p>
+            Your browser logs in to PubliBike directly: the number, the SMS code and the login never reach our server.
+            Your browser proves your rides to us with a cryptographic proof (TLSNotary) that hides the login.
+          </p>
+          <p>Nothing is imported until you agree on the next screen.</p>
+          <p>
+            <strong>Keep me synced:</strong> when you visit, at most once a day, this browser fetches your new rides the
+            same way. Anyone using this browser could use the login, so switch it off on shared devices. You can stop
+            any time on your stats page.
+          </p>
+          <p>
+            publimaxxing is not affiliated with PubliBike AG or Velospot. Only enter your number if you want your rides
+            on these boards.
+          </p>
+        </div>
+      </details>
     </div>
   );
 }

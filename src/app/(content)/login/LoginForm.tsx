@@ -179,7 +179,7 @@ export function LoginForm() {
       <div className="rounded-card bg-surface px-5 ring-1 ring-line">
         <SwitchField
           label="Keep me synced"
-          hint="Your PubliBike login never leaves this device. When you visit, at most once a day, this browser fetches your new rides from PubliBike and proves them to us with a cryptographic proof (TLSNotary), so we never see the login. Anyone using this browser could use it, so switch this off on shared devices. Stop any time on your stats page."
+          hint="Fetch new rides when I visit, once a day. Switch off on shared devices."
           checked={keep}
           onCheckedChange={setKeep}
         />
