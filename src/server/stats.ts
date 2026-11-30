@@ -7,26 +7,50 @@ import { db } from '@/db';
 import { CITY_IDS, type City } from '@/lib/cities';
 import { estimateTicketsByCity } from '@/lib/fares';
 
-export const WINDOWS = ['week', 'month', 'all'] as const;
-export type Window = (typeof WINDOWS)[number];
-export const WINDOW_LABEL: Record<Window, string> = {
+export const WINDOWS = ['week', 'month', 'year', 'all'] as const;
+/** A rolling window, or one calendar month as `YYYY-MM` (Zurich time). */
+export type Window = (typeof WINDOWS)[number] | `${number}-${number}`;
+export const WINDOW_LABEL: Record<(typeof WINDOWS)[number], string> = {
   week: 'Last 7 days',
   month: 'Last 30 days',
+  year: 'Last 12 months',
   all: 'All time',
 };
 
-export function parseWindow(v: unknown): Window {
-  return WINDOWS.includes(v as Window) ? (v as Window) : 'all';
+const MONTH_RE = /^(20\d\d)-(0[1-9]|1[0-2])$/;
+
+export function isMonth(w: Window): w is `${number}-${number}` {
+  return MONTH_RE.test(w);
 }
 
-function since(w: Window): SQL {
+export function parseWindow(v: unknown): Window {
+  if (typeof v === 'string' && MONTH_RE.test(v)) return v as Window;
+  return WINDOWS.includes(v as (typeof WINDOWS)[number]) ? (v as Window) : 'all';
+}
+
+/** "Jul 2026" for `2026-07`, or the rolling window's label. */
+export function windowLabel(w: Window): string {
+  if (!isMonth(w)) return WINDOW_LABEL[w as (typeof WINDOWS)[number]];
+  const [y, m] = w.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, 1)).toLocaleString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+}
+
+/** `x.started_at` inside the window. A month runs from its first midnight in Zurich to the next. */
+function inWindow(w: Window): SQL {
+  if (isMonth(w)) {
+    const start = sql`(${`${w}-01`}::timestamp at time zone 'Europe/Zurich')`;
+    const end = sql`((${`${w}-01`}::timestamp + interval '1 month') at time zone 'Europe/Zurich')`;
+    return sql`x.started_at >= ${start} and x.started_at < ${end}`;
+  }
   switch (w) {
     case 'week':
-      return sql`now() - interval '7 days'`;
+      return sql`x.started_at >= now() - interval '7 days'`;
     case 'month':
-      return sql`now() - interval '30 days'`;
-    case 'all':
-      return sql`'-infinity'::timestamptz`;
+      return sql`x.started_at >= now() - interval '30 days'`;
+    case 'year':
+      return sql`x.started_at >= now() - interval '365 days'`;
+    default:
+      return sql`true`;
   }
 }
 
@@ -48,7 +72,7 @@ async function totals(w: Window, includeRider?: string, city?: City): Promise<Bo
            coalesce(sum(x.distance_m), 0)::int as "distanceM"
     from rides x join riders r on r.id = x.rider_id
     ${city ? sql`join stations s on s.id = x.start_station_id and s.region_id = ${city.id}` : sql``}
-    where x.started_at >= ${since(w)}
+    where ${inWindow(w)}
       and (r.is_public ${includeRider ? sql`or r.id = ${includeRider}` : sql``})
     group by r.id, r.nickname`);
 }
@@ -84,6 +108,54 @@ export async function leaderboards(w: Window, viewer?: { id: string; isPublic: b
       rides: pub.reduce((s, r) => s + r.rides, 0),
       totalS: pub.reduce((s, r) => s + r.totalS, 0),
     },
+  };
+}
+
+/** Months (`YYYY-MM`, newest first) in which public riders rode, for the month picker. */
+export async function rideMonths(): Promise<string[]> {
+  const list = await rows<{ m: string }>(sql`
+    select distinct to_char(x.started_at at time zone 'Europe/Zurich', 'YYYY-MM') as m
+    from rides x join riders r on r.id = x.rider_id
+    where r.is_public order by 1 desc`);
+  return list.map((r) => r.m);
+}
+
+export type RecordRow = { riderId: string; nickname: string; totalS: number; rides: number; month: string };
+export type RankedRecord = RecordRow & { rank: number; isYou: boolean };
+
+/**
+ * Each rider's biggest calendar month or ISO week (by time, Zurich time), public riders plus
+ * the viewer. Like route records, it names the month only: a week is labelled with the month
+ * it starts in, never its dates.
+ */
+export async function bestPeriods(
+  unit: 'month' | 'week',
+  viewer?: { id: string; isPublic: boolean },
+  city?: City,
+): Promise<{ list: RankedRecord[]; you: RankedRecord | null }> {
+  const list = await rows<RecordRow>(sql`
+    select distinct on (p.rider_id) p.rider_id as "riderId", r.nickname, p."totalS", p.rides,
+           to_char(p.start, 'Mon YYYY') as month
+    from (
+      select x.rider_id, date_trunc(${unit}, x.started_at at time zone 'Europe/Zurich') as start,
+             sum(x.duration_s)::int as "totalS", count(*)::int as rides
+      from rides x
+      ${city ? sql`join stations s on s.id = x.start_station_id and s.region_id = ${city.id}` : sql``}
+      group by 1, 2
+    ) p join riders r on r.id = p.rider_id
+    where r.is_public ${viewer ? sql`or r.id = ${viewer.id}` : sql``}
+    order by p.rider_id, p."totalS" desc, p.start desc`);
+  const sorted = list.sort((a, b) => b.totalS - a.totalS);
+  let prev = -1;
+  let n = 0;
+  const ranked = sorted.map((row, i) => {
+    if (row.totalS !== prev) n = i + 1;
+    prev = row.totalS;
+    return { ...row, rank: n, isYou: row.riderId === viewer?.id };
+  });
+  return {
+    list: ranked.filter((r) => !r.isYou || viewer?.isPublic).slice(0, 50),
+    you: ranked.find((r) => r.isYou) ?? null,
   };
 }
 
@@ -135,7 +207,7 @@ export async function cityBoard(w: Window): Promise<CityRow[]> {
     select s.region_id as "cityId", count(distinct r.id)::int as riders, count(*)::int as rides,
            sum(x.duration_s)::int as "totalS"
     from rides x join riders r on r.id = x.rider_id join stations s on s.id = x.start_station_id
-    where r.is_public and x.started_at >= ${since(w)}
+    where r.is_public and ${inWindow(w)}
       and s.region_id in ${IN_CITIES}
     group by 1 having count(distinct r.id) >= ${MIN_RIDERS}
     order by "totalS" desc`);

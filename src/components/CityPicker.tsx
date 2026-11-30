@@ -5,12 +5,16 @@ import { useTransition } from 'react';
 import { cn } from '@/lib/cn';
 import { Combobox, type ComboOption } from './ui/Combobox';
 
-/** The city combobox, bound to the `city` search param (like Segmented is to `w`). */
+/** A combobox bound to one search param: `city` by default (like Segmented is to `w`). */
 export function CityPicker({
   value,
   options,
   className,
+  param = 'city',
+  label = 'City',
 }: {
+  param?: string;
+  label?: string;
   value: string;
   options: ComboOption[];
   className?: string;
@@ -21,13 +25,13 @@ export function CityPicker({
   const [pending, start] = useTransition();
   return (
     <Combobox
-      label="City"
+      label={label}
       value={value}
       options={options}
-      className={cn('w-full sm:w-64', pending && 'opacity-70', className)}
+      className={cn(className ?? 'w-full sm:w-64', pending && 'opacity-70')}
       onChange={(v) => {
         const next = new URLSearchParams(params);
-        next.set('city', v);
+        next.set(param, v);
         start(() => router.replace(`${pathname}?${next}`, { scroll: false }));
       }}
     />

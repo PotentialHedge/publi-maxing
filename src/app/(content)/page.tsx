@@ -15,11 +15,23 @@ import { DEMO_WRAPPED } from '@/lib/wrapped';
 import { currentLocale } from '@/server/locale';
 import { currentRider } from '@/server/session';
 import { wrapped, wrappedShareUrl, wrappedYears } from '@/server/wrapped';
-import { boardCityIds, cityBoard, homeCityId, leaderboards, parseWindow, WINDOW_LABEL, WINDOWS } from '@/server/stats';
+import {
+  bestPeriods,
+  boardCityIds,
+  cityBoard,
+  homeCityId,
+  isMonth,
+  leaderboards,
+  parseWindow,
+  rideMonths,
+  windowLabel,
+  WINDOWS,
+  type RankedRecord,
+} from '@/server/stats';
 
 export const dynamic = 'force-dynamic';
 
-const WINDOW_SHORT = { week: 'Week', month: 'Month', all: 'All time' } as const;
+const WINDOW_SHORT = { week: 'Week', month: 'Month', year: 'Year', all: 'All time' } as const;
 
 /** `?city=all` is the whole country; it is also the default for visitors. */
 const ALL = 'all';
@@ -38,10 +50,20 @@ export default async function Home({
   const asked = sp.city === ALL ? null : (cityBySlug(sp.city) ?? (sp.city ? null : cityById(home)));
   const city = asked && withBoard.has(asked.id) ? asked : null;
   const noBoard = sp.city && asked && !city ? asked : null;
-  const [b, cities] = await Promise.all([
-    leaderboards(w, rider ? { id: rider.id, isPublic: rider.isPublic } : undefined, city ?? undefined),
+  const viewer = rider ? { id: rider.id, isPublic: rider.isPublic } : undefined;
+  // The biggest month and week are all-time records, so they only show on the All time view.
+  const [b, cities, months, bestMonth, bestWeek] = await Promise.all([
+    leaderboards(w, viewer, city ?? undefined),
     city ? null : cityBoard(w),
+    rideMonths(),
+    w === 'all' ? bestPeriods('month', viewer, city ?? undefined) : null,
+    w === 'all' ? bestPeriods('week', viewer, city ?? undefined) : null,
   ]);
+  const monthOptions = [
+    // Only shown on the Month tab: the rolling 30 days, or one calendar month.
+    { value: 'month', label: 'Last 30 days' },
+    ...months.map((m) => ({ value: m, label: windowLabel(m as `${number}-${number}`) })),
+  ];
   const cityOptions = [
     { value: ALL, label: 'All of Switzerland' },
     ...CITIES.filter((c) => withBoard.has(c.id)).map((c) => ({ value: c.slug, label: c.name })),
@@ -77,9 +99,12 @@ export default async function Home({
         </div>
         <div className="flex w-full flex-wrap items-end gap-3 sm:w-auto">
           <CityPicker value={city?.slug ?? ALL} options={cityOptions} />
+          {w === 'month' || isMonth(w) ? (
+            <CityPicker param="w" label="Month" value={w} options={monthOptions} className="w-full sm:w-48" />
+          ) : null}
           <Segmented
             param="w"
-            value={w}
+            value={isMonth(w) ? 'month' : w}
             label="Time window"
             options={WINDOWS.map((v) => ({ value: v, label: WINDOW_SHORT[v] }))}
           />
@@ -123,7 +148,7 @@ export default async function Home({
           <p>
             {rider.isPublic ? 'You are' : 'You would be'} <strong>#{b.you.time.rank}</strong> by time and{' '}
             <strong>#{b.you.rides?.rank}</strong> by rides ({city ? `${city.name}, ` : ''}
-            {WINDOW_LABEL[w].toLowerCase()}).
+            {isMonth(w) ? windowLabel(w) : windowLabel(w).toLowerCase()}).
             {!rider.isPublic ? (
               <>
                 {' '}
@@ -170,7 +195,36 @@ export default async function Home({
           }))}
         />
       </div>
+
+      {bestMonth && bestWeek ? (
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <RecordBoard id="best-month" title="Biggest month" records={bestMonth} />
+          <RecordBoard id="best-week" title="Biggest week" records={bestWeek} />
+        </div>
+      ) : null}
     </div>
+  );
+}
+
+/** Each rider's best single month or week by time. It names the month only, never the dates. */
+function RecordBoard({ id, title, records }: { id: string; title: string; records: { list: RankedRecord[] } }) {
+  return (
+    <CollapsibleBoard
+      id={id}
+      title={title}
+      valueLabel="Time"
+      initial={10}
+      empty="No rides here."
+      entries={records.list.map((r) => ({
+        key: r.riderId,
+        rank: r.rank,
+        name: r.nickname,
+        href: `/u/${encodeURIComponent(r.nickname)}`,
+        value: hms(r.totalS),
+        sub: `${r.month} · ${int(r.rides)} rides`,
+        isYou: r.isYou,
+      }))}
+    />
   );
 }
 
