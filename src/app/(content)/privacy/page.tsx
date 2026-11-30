@@ -35,7 +35,9 @@ export default function Privacy() {
       <p>
         We count page views with Umami, which we host ourselves on the same server. It sets no cookies and does not
         recognise you from one visit to the next. It records the page (without anything personal in the address), the
-        referring site, your browser, device type and country. It never sees who you are or anything about your rides.
+        referring site, your browser, device type and country. It also counts a few steps (a login code sent, a login or
+        sync that worked or failed and why, a Wrapped video made, shared or downloaded) so we see where things break. It
+        never sees who you are or anything about your rides.
       </p>
       <h2>What is public</h2>
       <p>Nothing, unless you switch on &ldquo;Show me on the leaderboards&rdquo;. If you do:</p>

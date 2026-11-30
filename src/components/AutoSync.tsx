@@ -2,6 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useEffect } from 'react';
+import { track } from '@/lib/analytics';
 import { proveHistory, tlsnSupported } from '@/lib/tlsn-browser';
 import { forgetSync, markSynced, SYNC_EVERY_MS, syncState } from '@/lib/velospot-browser';
 
@@ -27,6 +28,7 @@ export function AutoSync() {
       // or a long time away), go on in bigger proofs.
       const r = await proveHistory(s.token, { firstPages: 1, pagesPerProof: 5, maxProofs: 5 });
       if (!r.ok) {
+        track('sync-failed', { reason: r.error });
         // PubliBike dropped the login: forget it. Anything else: try again tomorrow.
         if (r.error === 'expired') forgetSync();
         return;
@@ -44,6 +46,7 @@ export function AutoSync() {
       }).catch(() => null);
       // Still behind: carry on at the next visit after a few minutes, not tomorrow.
       if (r.more) markSynced(10 * 60_000);
+      track('sync-done', { more: r.more ? 'yes' : 'no' });
       if (r.added) router.refresh();
     }
     // One tab at a time, where the browser has Web Locks.

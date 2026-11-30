@@ -41,3 +41,27 @@ export function analyticsUrl(url: string, origin: string): string {
   parsed.search = kept.toString();
   return parsed.toString();
 }
+
+/** Steps we count, to see where sign-in and sharing get stuck. A fixed list: nothing free-form reaches Umami. */
+export type AnalyticsEvent =
+  | 'login-code-sent'
+  | 'login-failed'
+  | 'login-proved'
+  | 'consent-agreed'
+  | 'sync-done'
+  | 'sync-failed'
+  | 'wrapped-video-made'
+  | 'wrapped-shared'
+  | 'wrapped-downloaded';
+
+/**
+ * Count one event. `data` holds only short fixed labels (a step, an error code, a video mode), never anything
+ * about the rider. Before the tracker loads, or with it blocked, nothing happens.
+ */
+export function track(event: AnalyticsEvent, data?: Record<string, string>): void {
+  try {
+    (window as unknown as { umami?: { track(e: string, d?: Record<string, string>): void } }).umami?.track(event, data);
+  } catch {
+    // analytics never breaks the page
+  }
+}

@@ -1,7 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
+import { track } from '@/lib/analytics';
 import { WRAPPED_SEEN_COOKIE, type Locale } from '@/lib/i18n';
 import { useCanvasFont } from '@/lib/use-canvas-font';
 import type { WrappedData } from '@/lib/wrapped';
@@ -12,9 +13,11 @@ import { Button } from './ui/Button';
 import { Segmented } from './ui/Segmented';
 import { SwitchField } from './ui/Switch';
 
+const HOLD_MS = 200;
+
 /**
  * The story player: a 9:16 canvas that plays like an Instagram story (tap the right side for
- * the next slide, the left for the one before), then makes the same frames into a video the
+ * the next slide, the left for the one before, hold to pause), then makes the same frames into a video the
  * rider can share or download. Everything is drawn here, in the rider's browser.
  */
 export function WrappedStory({
@@ -37,6 +40,10 @@ export function WrappedStory({
   const [playing, setPlaying] = useState(true);
   const [index, setIndex] = useState(0);
   const timeRef = useRef(0);
+  // Holding a finger or the mouse on the story pauses it, like Instagram; letting go plays on.
+  const heldRef = useRef(false);
+  const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const skipClick = useRef(false);
   const [mode, setMode] = useState<VideoMode>('slides');
   const [made, setMade] = useState<{ files: File[]; urls: string[]; key: unknown } | null>(null);
   const [making, setMaking] = useState<number | null>(null);
@@ -69,7 +76,7 @@ export function WrappedStory({
     let raf = 0;
     let last = performance.now();
     const frame = (now: number) => {
-      if (playing) timeRef.current = Math.min(duration, timeRef.current + (now - last) / 1000);
+      if (playing && !heldRef.current) timeRef.current = Math.min(duration, timeRef.current + (now - last) / 1000);
       last = now;
       const at = slideAt(slides, timeRef.current);
       drawFrame(ctx, slides, timeRef.current);
@@ -93,6 +100,36 @@ export function WrappedStory({
     setPlaying(true);
   }
 
+  /** A press that lasts past HOLD_MS is a hold (pause), not a tap (next/previous). */
+  function pressStart() {
+    skipClick.current = false;
+    if (holdTimer.current) clearTimeout(holdTimer.current);
+    holdTimer.current = setTimeout(() => {
+      heldRef.current = true;
+    }, HOLD_MS);
+  }
+  function pressEnd() {
+    if (holdTimer.current) clearTimeout(holdTimer.current);
+    holdTimer.current = null;
+    // The click that follows a hold must not also change the slide.
+    if (heldRef.current) skipClick.current = true;
+    heldRef.current = false;
+  }
+  function tap(dir: -1 | 1) {
+    if (skipClick.current) {
+      skipClick.current = false;
+      return;
+    }
+    jump(dir);
+  }
+  const press = {
+    onPointerDown: pressStart,
+    onPointerUp: pressEnd,
+    onPointerCancel: pressEnd,
+    onPointerLeave: pressEnd,
+    onContextMenu: (e: MouseEvent) => e.preventDefault(),
+  };
+
   async function make() {
     if (!slides) return;
     setStatus(null);
@@ -100,7 +137,10 @@ export function WrappedStory({
     try {
       const r = await renderVideo(slides, `publimaxxing-${data.year}`, mode, (p) => setMaking(Math.round(p * 100)));
       if ('error' in r) setStatus(s.ui.noVideo);
-      else setMade({ files: r.files, urls: r.files.map((f) => URL.createObjectURL(f)), key });
+      else {
+        setMade({ files: r.files, urls: r.files.map((f) => URL.createObjectURL(f)), key });
+        track('wrapped-video-made', { mode });
+      }
     } catch {
       setStatus(s.ui.noVideo);
     } finally {
@@ -113,6 +153,7 @@ export function WrappedStory({
     setStatus(null);
     try {
       await navigator.share({ files: current.files, title: s.ui.title, text: `${s.ui.shareText} ${shareUrl}` });
+      track('wrapped-shared', { mode });
     } catch (e) {
       if ((e as Error).name !== 'AbortError') setStatus(s.ui.shareFailed);
     }
@@ -122,7 +163,7 @@ export function WrappedStory({
 
   return (
     <div className="flex flex-col items-center gap-6 lg:flex-row lg:items-start lg:justify-center lg:gap-10">
-      <div className="relative w-full max-w-[min(26rem,calc((100dvh-9rem)*9/16))] shrink-0">
+      <div className="relative w-full max-w-[min(26rem,calc((100dvh-9rem)*9/16))] shrink-0 touch-manipulation select-none [-webkit-touch-callout:none]">
         <canvas
           ref={canvasRef}
           width={W}
@@ -144,13 +185,15 @@ export function WrappedStory({
           type="button"
           aria-label="Previous"
           className="absolute inset-y-0 left-0 w-1/3 cursor-w-resize"
-          onClick={() => jump(-1)}
+          onClick={() => tap(-1)}
+          {...press}
         />
         <button
           type="button"
           aria-label="Next"
           className="absolute inset-y-0 right-0 w-2/3 cursor-e-resize"
-          onClick={() => jump(1)}
+          onClick={() => tap(1)}
+          {...press}
         />
         {demo ? (
           <span className="absolute top-7 right-3 rounded-full bg-gold px-3 py-1 text-sm font-bold text-black">
@@ -213,7 +256,11 @@ export function WrappedStory({
                   ) : null}
                   {current.files.length === 1 ? (
                     <Button size="lg" variant={canShareFile ? 'secondary' : 'primary'} asChild>
-                      <a href={current.urls[0]} download={current.files[0].name}>
+                      <a
+                        href={current.urls[0]}
+                        download={current.files[0].name}
+                        onClick={() => track('wrapped-downloaded', { mode })}
+                      >
                         {s.ui.download}
                       </a>
                     </Button>
@@ -229,6 +276,7 @@ export function WrappedStory({
                             key={f.name}
                             href={current.urls[i]}
                             download={f.name}
+                            onClick={() => track('wrapped-downloaded', { mode })}
                             className="inline-flex size-10 items-center justify-center rounded-full bg-surface-2 font-bold ring-1 ring-line hover:bg-accent hover:text-accent-ink"
                           >
                             {i + 1}

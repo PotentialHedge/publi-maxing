@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useId, useState, useSyncExternalStore } from 'react';
 import { Button } from '@/components/ui/Button';
+import { track } from '@/lib/analytics';
 import { SwitchField } from '@/components/ui/Switch';
 import { NICKNAME_HINT } from '@/lib/nickname';
 import { queueImport } from '@/lib/background-import';
@@ -47,6 +48,7 @@ export function ConsentForm({ suggestion }: { suggestion: string }) {
       setBusy(false);
       return;
     }
+    track('consent-agreed');
     // The account exists now: the import runs in the background on their profile.
     queueImport({ token: pending.token });
     forgetHeldLogin();

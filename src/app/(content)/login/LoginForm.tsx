@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/Button';
 import { OtpInput } from '@/components/ui/OtpInput';
 import { queueImport } from '@/lib/background-import';
 import { formatPhoneInput, normalizePhone } from '@/lib/phone';
+import { track } from '@/lib/analytics';
 import { proofErrorText, proveHistory, tlsnSupported } from '@/lib/tlsn-browser';
 import { forgetHeldLogin, holdLogin, keepForSync, startLogin, VelospotError, verifyOtp } from '@/lib/velospot-browser';
 
@@ -79,19 +80,25 @@ export function LoginForm() {
         forgetHeldLogin();
         setLoginToken(await startLogin(e164).catch(loginError));
         setSentTo(formatPhoneInput(e164));
+        track('login-code-sent');
         setStep('code');
       } else {
         // Straight from this browser to PubliBike: our server never sees the number or the code.
         // From the form, not state: an auto-submit can run before the last digit re-renders.
         const otp = String(new FormData(e.currentTarget as HTMLFormElement).get('otp') ?? code);
         const token = await verifyOtp(loginToken, Number(otp)).catch(() => {
+          track('login-failed', { step: 'code' });
           throw new Error('That code did not work. Check the SMS and try again.');
         });
         // Prove the account and the newest rides to our server, with the token hidden.
         setStage('Proving your rides to us… (the login stays on this device)');
         const proof = await proveHistory(token, { pagesPerProof: 1, maxProofs: 1 });
-        if (!proof.ok) throw new Error(proofErrorText(proof.error));
+        if (!proof.ok) {
+          track('login-failed', { step: 'proof', reason: proof.error });
+          throw new Error(proofErrorText(proof.error));
+        }
         const r = await post('/api/auth/ticket', { ticket: proof.ticket });
+        track('login-proved', { rider: r.known ? 'returning' : 'new' });
         if (r.known) {
           // A returning rider: catch up on everything since the last import.
           // More than one page new: the rest comes in the background on their profile.
