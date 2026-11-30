@@ -19,7 +19,6 @@
     "paths:precompute": "tsx scripts/precompute-paths.ts",
     "import:file": "tsx scripts/import-file.ts",
     "worker": "tsx scripts/worker.ts",
-    "tokens:revoke": "tsx scripts/revoke-stored-tokens.ts",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "tlsn:fetch": "node scripts/tlsn-wasm-fetch.mjs"
