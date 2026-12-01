@@ -29,7 +29,7 @@
   same city (`src/lib/cities.ts`; ~420k rows, ~150 MB). Fill it with our own OSRM (`scripts/osrm-prepare.sh`, the `osrm` service
   in the dev compose, then `OSRM_URL=… npm run paths:precompute`), never the public router.
   Re-run after a station refresh; missing pairs are fetched once on demand.
-- Live bikes on the map (zoom 13.8 and closer): `src/server/live.ts` reads the GBFS `station_status` feed, at
+- Live bike counts on the map (a bubble per station, zoom 13.8 and closer): `src/server/live.ts` reads the GBFS `station_status` feed, at
   most once a minute and only while somebody looks. Never from velospot. Own icon, no PubliBike artwork.
 - Migrations run as their own step (`npm run db:migrate`), never at app start.
 - Design: the "evil twin" of the PubliBike app. Tokens are in `src/app/globals.css`, and

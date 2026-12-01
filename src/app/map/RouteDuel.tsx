@@ -4,7 +4,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import type { GeoJSONSource, Map as MlMap, Popup } from 'maplibre-gl';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import { Board } from '@/components/Board';
 import { Button } from '@/components/ui/Button';
 import { Eyebrow } from '@/components/ui/Card';
@@ -16,10 +16,40 @@ import { cn } from '@/lib/cn';
 import { clock, km, stationShort, VEHICLE } from '@/lib/format';
 import { decodePolyline } from '@/lib/polyline';
 import type { PodiumRoute, PopularRoute, StationPoint } from '@/server/stats';
-import { addLiveLayer, LIVE_ZOOM, liveGeojson } from './liveBikes';
+import { addLiveLayer, LIVE_ZOOM, liveGeojson, liveText } from './liveBikes';
 import { parseTop, TOP_CHOICES, type Top } from './top';
 import { useLive } from './useLive';
 import { useSheet } from './useSheet';
+
+const MANUAL_KEY = 'pm_map_manual';
+/**
+ * "Show normal bikes": on unless switched off in this browser. Kept in localStorage, and in
+ * memory too so the switch still works where storage is blocked.
+ */
+const manual = {
+  on: null as boolean | null,
+  subs: new Set<() => void>(),
+  get: () => {
+    if (manual.on === null)
+      try {
+        manual.on = localStorage.getItem(MANUAL_KEY) !== '0';
+      } catch {
+        manual.on = true;
+      }
+    return manual.on;
+  },
+  set: (on: boolean) => {
+    manual.on = on;
+    try {
+      localStorage.setItem(MANUAL_KEY, on ? '1' : '0');
+    } catch {}
+    manual.subs.forEach((f) => f());
+  },
+  subscribe: (f: () => void) => {
+    manual.subs.add(f);
+    return () => manual.subs.delete(f);
+  },
+};
 
 type RouteData = {
   fastest: { rank: number; nickname: string; durationS: number; month: string; vehicleType: number | null }[];
@@ -148,6 +178,9 @@ export function RouteDuel({
   const [near, setNear] = useState(false);
   const { live, failed: liveFailed } = useLive(city.slug, near);
   const liveRef = useRef(live);
+  // Normal bikes in the bubbles too, or only e-bikes. Remembered in this browser.
+  const showManual = useSyncExternalStore(manual.subscribe, manual.get, () => true);
+  const showManualRef = useRef(showManual);
   const tops = popular.slice(0, top);
   const topsRef = useRef(tops);
   const [showPodium, setShowPodium] = useState(true);
@@ -307,12 +340,6 @@ export function RouteDuel({
           layout: DOTTED.layout,
           paint: { 'line-color': routeColor(myRankRef.current), 'line-width': 3, 'line-dasharray': DOTTED.dash },
         });
-        addLiveLayer(m, liveGeojson(stations, liveRef.current), {
-          bike: cssVar('--mauve'),
-          ebike: cssVar('--accent'),
-          ink: cssVar('--ink'),
-          halo: cssVar('--bg'),
-        });
         m.addLayer({
           id: 'stations',
           type: 'circle',
@@ -360,6 +387,19 @@ export function RouteDuel({
           layout: { 'text-field': ['get', 'short'], 'text-offset': [0, 1.3], 'text-anchor': 'top', 'text-size': 13 },
           paint: { 'text-color': cssVar('--ink'), 'text-halo-color': cssVar('--bg'), 'text-halo-width': 1.5 },
         });
+        // Above the dots: each bubble points down at its station.
+        addLiveLayer(
+          m,
+          liveGeojson(stations, liveRef.current),
+          {
+            ebike: cssVar('--accent'),
+            bike: cssVar('--mauve'),
+            ink: cssVar('--ink'),
+            fill: cssVar('--surface'),
+            edge: cssVar('--line'),
+          },
+          showManualRef.current,
+        );
         dimOthers(m, Boolean(sel.current.from && sel.current.to));
         fitRoute(m, byId, sel.current, 0);
       };
@@ -497,6 +537,11 @@ export function RouteDuel({
     liveRef.current = live;
     (map.current?.getSource('live') as GeoJSONSource | undefined)?.setData(liveGeojson(stations, live));
   }, [live, stations]);
+
+  useEffect(() => {
+    showManualRef.current = showManual;
+    if (map.current?.getLayer('live')) map.current.setLayoutProperty('live', 'text-field', liveText(showManual));
+  }, [showManual]);
 
   // The picked route in your medal colour.
   useEffect(() => {
@@ -639,6 +684,13 @@ export function RouteDuel({
               disabled={!podium.length}
             />
           ) : null}
+
+          <SwitchField
+            label="Show normal bikes"
+            hint="Zoomed in, each station shows its e-bikes and, with this on, its normal bikes."
+            checked={showManual}
+            onCheckedChange={manual.set}
+          />
 
           <div className="mt-4 grid grid-cols-[1fr_auto] items-end gap-x-2 gap-y-3">
             <div>
