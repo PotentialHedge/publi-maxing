@@ -39,7 +39,7 @@ export default function About() {
         </li>
         <li>You can delete everything from your stats page at any time.</li>
         <li>
-          Station names and locations come from the open GBFS feed on{' '}
+          Station names, locations and live bike counts come from the open GBFS feed on{' '}
           <a href="https://sharedmobility.ch">sharedmobility.ch</a> (Swiss Federal Office of Energy).
         </li>
       </ul>

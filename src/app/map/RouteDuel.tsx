@@ -16,7 +16,9 @@ import { cn } from '@/lib/cn';
 import { clock, km, stationShort, VEHICLE } from '@/lib/format';
 import { decodePolyline } from '@/lib/polyline';
 import type { PodiumRoute, PopularRoute, StationPoint } from '@/server/stats';
+import { addLiveLayer, LIVE_ZOOM, liveGeojson } from './liveBikes';
 import { parseTop, TOP_CHOICES, type Top } from './top';
+import { useLive } from './useLive';
 import { useSheet } from './useSheet';
 
 type RouteData = {
@@ -142,6 +144,10 @@ export function RouteDuel({
     const head = sheetHeadEl.current?.offsetHeight ?? 0;
     sheet.scrollTo({ top: results.offsetTop - head - 4, behavior: 'smooth' });
   }, [key, sheetEl, sheetHeadEl]);
+  // Zoomed in far enough to see the bikes standing at each station.
+  const [near, setNear] = useState(false);
+  const { live, failed: liveFailed } = useLive(city.slug, near);
+  const liveRef = useRef(live);
   const tops = popular.slice(0, top);
   const topsRef = useRef(tops);
   const [showPodium, setShowPodium] = useState(true);
@@ -301,6 +307,12 @@ export function RouteDuel({
           layout: DOTTED.layout,
           paint: { 'line-color': routeColor(myRankRef.current), 'line-width': 3, 'line-dasharray': DOTTED.dash },
         });
+        addLiveLayer(m, liveGeojson(stations, liveRef.current), {
+          bike: cssVar('--mauve'),
+          ebike: cssVar('--accent'),
+          ink: cssVar('--ink'),
+          halo: cssVar('--bg'),
+        });
         m.addLayer({
           id: 'stations',
           type: 'circle',
@@ -352,6 +364,7 @@ export function RouteDuel({
         fitRoute(m, byId, sel.current, 0);
       };
       m.on('style.load', addLayers);
+      m.on('zoom', () => setNear(m.getZoom() >= LIVE_ZOOM));
       // A station dot is a few pixels wide, too small for a finger: take the nearest one
       // within a thumb's reach of the tap. Otherwise a tap on a top route picks that route.
       m.on('click', (e) => {
@@ -479,6 +492,12 @@ export function RouteDuel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [top, paths, showPodium]);
 
+  // New live counts: redraw the bikes. Before the layer exists, addLayers reads the ref.
+  useEffect(() => {
+    liveRef.current = live;
+    (map.current?.getSource('live') as GeoJSONSource | undefined)?.setData(liveGeojson(stations, live));
+  }, [live, stations]);
+
   // The picked route in your medal colour.
   useEffect(() => {
     myRankRef.current = myRank;
@@ -515,6 +534,17 @@ export function RouteDuel({
           aria-label={`Map of PubliBike stations in ${city.name}. Use the Start and Finish menus to pick stations with the keyboard.`}
         />
       </div>
+
+      {near && liveFailed ? (
+        <p
+          role="status"
+          className="absolute top-3 right-14 z-10 rounded-full bg-surface px-3 py-1.5 text-sm text-muted ring-1 ring-line"
+        >
+          {live
+            ? `Live bikes not updating, last ${new Date(live.at).toLocaleString('de-CH', { dateStyle: 'short', timeStyle: 'short' })}`
+            : 'Live bikes unavailable'}
+        </p>
+      ) : null}
 
       {/*
         The panel: on phones a bottom sheet with three heights (useSheet), dragged by its
