@@ -364,19 +364,24 @@ export async function riderStats(riderId: string) {
     rides: number;
     totalS: number;
     distanceM: number;
+    /** By road where we have the route, else straight line: what a car would have driven. */
+    roadM: number;
     firstRide: string | null;
     lastRide: string | null;
     ebikeShare: number;
     longestS: number;
     days: number;
   }>(sql`
-    select count(*)::int as rides, coalesce(sum(duration_s), 0)::int as "totalS",
-      coalesce(sum(distance_m), 0)::int as "distanceM",
+    select count(*)::int as rides, coalesce(sum(r.duration_s), 0)::int as "totalS",
+      coalesce(sum(r.distance_m), 0)::int as "distanceM",
+      coalesce(sum(coalesce(p.distance_m, r.distance_m)), 0)::int as "roadM",
       min(started_at) as "firstRide", max(started_at) as "lastRide",
       coalesce(avg((vehicle_type = 2)::int), 0)::float as "ebikeShare",
-      coalesce(max(duration_s), 0)::int as "longestS",
+      coalesce(max(r.duration_s), 0)::int as "longestS",
       count(distinct (started_at at time zone 'Europe/Zurich')::date)::int as days
-    from rides where rider_id = ${riderId}`);
+    from rides r
+    left join road_paths p on p.from_id = r.start_station_id and p.to_id = r.end_station_id
+    where r.rider_id = ${riderId}`);
 
   const windows = await rows<{ w: 'day' | 'week' | 'month'; rides: number; totalS: number }>(sql`
     select w, count(x.*)::int as rides, coalesce(sum(x.duration_s), 0)::int as "totalS"

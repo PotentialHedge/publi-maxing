@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { cityById } from '@/lib/cities';
+import { carCo2Kg, co2 } from '@/lib/co2';
 import { FARES, type FareTable } from '@/lib/fares';
 import { chf, chfAmount, clock, hms, int, km, stationShort, VEHICLE } from '@/lib/format';
 import type { RiderStats } from '@/server/stats';
@@ -55,6 +56,9 @@ export function RiderProfile({
         <Stat label="Last 30 days" value={hms(w.month?.totalS ?? 0)} sub={`${w.month?.rides ?? 0} rides`} />
         <Stat label="Longest ride" value={hms(t.longestS)} />
         <Stat label="E-bike share" value={`${Math.round(t.ebikeShare * 100)}%`} />
+        {privateDetails ? (
+          <Stat label="CO₂ saved" value={co2(carCo2Kg(t.roadM))} sub={`vs driving ${km(t.roadM)} by car`} />
+        ) : null}
       </div>
 
       <TramCompare s={s} privateDetails={privateDetails} />
