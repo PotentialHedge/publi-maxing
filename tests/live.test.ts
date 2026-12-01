@@ -29,7 +29,7 @@ describe('live bikes', () => {
       const p = ringOffsets(n);
       expect(p).toHaveLength(n);
       for (let i = 0; i < n; i++)
-        for (let j = 0; j < i; j++) expect(Math.hypot(p[i][0] - p[j][0], p[i][1] - p[j][1])).toBeGreaterThan(10.9);
+        for (let j = 0; j < i; j++) expect(Math.hypot(p[i][0] - p[j][0], p[i][1] - p[j][1])).toBeGreaterThan(26.9);
     }
   });
   it('draws one feature per bike, and none for unknown stations', () => {

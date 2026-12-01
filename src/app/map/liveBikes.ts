@@ -4,22 +4,23 @@ import type { Live } from '@/server/live';
 import type { StationPoint } from '@/server/stats';
 
 /** Bikes show from this zoom on. */
-export const LIVE_ZOOM = 15.5;
+export const LIVE_ZOOM = 13.8;
 
-// Rings around the station, in metres on the ground, so the bikes grow with the map.
-const FIRST_RING_M = 16;
-const RING_GAP_M = 11;
-const BIKE_M = 14;
+// Rings around the station, in pixels at icon size 1: they scale with the icon, so zoomed-out
+// bikes can be bigger than life without piling up.
+const FIRST_RING = 40;
+const RING_GAP = 27;
+const BIKE = 34;
 
-/** Where `n` bikes stand around a station: [east, north] offsets in metres, inner ring first. */
+/** Where `n` bikes stand around a station: [right, down] offsets, inner ring first. */
 export function ringOffsets(n: number): [number, number][] {
   const out: [number, number][] = [];
   for (let ring = 0; out.length < n; ring++) {
-    const r = FIRST_RING_M + ring * RING_GAP_M;
-    const here = Math.min(Math.floor((2 * Math.PI * r) / BIKE_M), n - out.length);
+    const r = FIRST_RING + ring * RING_GAP;
+    const here = Math.min(Math.floor((2 * Math.PI * r) / BIKE), n - out.length);
     for (let i = 0; i < here; i++) {
       const a = (2 * Math.PI * i) / here;
-      out.push([r * Math.sin(a), r * Math.cos(a)]);
+      out.push([r * Math.sin(a), -r * Math.cos(a)]);
     }
   }
   return out;
@@ -30,13 +31,10 @@ export function liveGeojson(stations: StationPoint[], live: Live | null) {
     type: 'FeatureCollection' as const,
     features: stations.flatMap((s) => {
       const [bikes, ebikes] = live?.stations[s.id] ?? [0, 0];
-      return ringOffsets(bikes + ebikes).map(([e, n], i) => ({
+      return ringOffsets(bikes + ebikes).map((offset, i) => ({
         type: 'Feature' as const,
-        geometry: {
-          type: 'Point' as const,
-          coordinates: [s.lon + e / (111_320 * Math.cos((s.lat * Math.PI) / 180)), s.lat + n / 110_540],
-        },
-        properties: { icon: i < ebikes ? 'pm-ebike' : 'pm-bike' },
+        geometry: { type: 'Point' as const, coordinates: [s.lon, s.lat] },
+        properties: { offset, icon: i < ebikes ? 'pm-ebike' : 'pm-bike' },
       }));
     }),
   };
@@ -94,8 +92,8 @@ export function addLiveLayer(
       'icon-image': ['get', 'icon'],
       'icon-allow-overlap': true,
       'icon-ignore-placement': true,
-      // Doubles with every zoom level, like the ground itself.
-      'icon-size': ['interpolate', ['exponential', 2], ['zoom'], 15, 0.25, 18, 2],
+      'icon-offset': ['get', 'offset'],
+      'icon-size': ['interpolate', ['exponential', 1.6], ['zoom'], 14, 0.3, 18, 1.6],
     },
   });
 }
