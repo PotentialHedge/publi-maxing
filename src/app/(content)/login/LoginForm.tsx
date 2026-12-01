@@ -23,9 +23,16 @@ async function post(url: string, body: unknown) {
 
 function loginError(e: unknown): never {
   const status = e instanceof VelospotError ? e.status : 0;
+  // Only the status: never anything about the number.
+  track('login-failed', { step: 'phone', reason: String(status) });
   if (status === 404 || status === 422)
     throw new Error('PubliBike does not know this number. You need a PubliBike account first.');
+  if (status === 403)
+    throw new Error('PubliBike says this account is inactive. Check it in the PubliBike app, then try again.');
+  if (status === 400) throw new Error('PubliBike cannot send a code to this number. Check it and try again.');
   if (status === 429) throw new Error('Too many codes requested. Wait a few minutes and try again.');
+  if (status === 0)
+    throw new Error('Could not reach PubliBike. Check your connection, or switch off a blocker for this page, and try again.');
   throw new Error('PubliBike did not answer. Try again in a moment.');
 }
 

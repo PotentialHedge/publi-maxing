@@ -33,6 +33,7 @@ export function syncDue(last: number, now = Date.now()): boolean {
 }
 
 export class VelospotError extends Error {
+  /** `status` is the HTTP status, 0 when PubliBike could not be reached at all. */
   constructor(
     message: string,
     readonly status: number,
@@ -52,6 +53,8 @@ async function call(path: string, init: { body?: unknown; token?: string } = {})
     credentials: 'omit',
     cache: 'no-store',
     signal: AbortSignal.timeout(20_000),
+  }).catch((e: unknown) => {
+    throw new VelospotError(`velospot ${path}: ${(e as Error).name}`, 0);
   });
   const text = await res.text();
   if (!res.ok) throw new VelospotError(`velospot ${path}: ${res.status}`, res.status);
