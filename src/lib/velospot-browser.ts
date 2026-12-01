@@ -13,8 +13,24 @@ const BASE = 'https://velospot.info/customer/public/api/pbvsng';
 const TOKEN_KEY = 'pm_pb_token';
 /** Daily sync: `{ token, last }`, in this browser only. */
 const SYNC_KEY = 'pm_pb_sync';
-/** At most one sync a day. */
+/** A sync is always due this long after the last one (and `markSynced` retries count back from it). */
 export const SYNC_EVERY_MS = 24 * 3600_000;
+/** Sync days start at 04:00 local time, so a late ride home still belongs to the evening before. */
+const DAY_STARTS_H = 4;
+/** But never sooner than this after the last sync, so a visit just either side of 04:00 syncs once. */
+const SYNC_MIN_GAP_MS = 3 * 3600_000;
+
+/**
+ * Whether a visit at `now` should sync, after the last at `last`: on the first visit of
+ * each new (local) day, so a ride yesterday evening shows up this morning, not 24 hours
+ * after the last sync.
+ */
+export function syncDue(last: number, now = Date.now()): boolean {
+  if (now - last >= SYNC_EVERY_MS) return true;
+  if (now - last < SYNC_MIN_GAP_MS) return false;
+  const day = (t: number) => new Date(t - DAY_STARTS_H * 3600_000).toDateString();
+  return day(now) !== day(last);
+}
 
 export class VelospotError extends Error {
   constructor(
@@ -106,7 +122,7 @@ export function keepForSync(token: string) {
   } catch {}
 }
 
-/** `retryIn`: sync again on a visit after this long instead of a day (still catching up). */
+/** `retryIn`: sync again on a visit after this long instead of tomorrow (still catching up). */
 export function markSynced(retryIn = SYNC_EVERY_MS) {
   const s = syncState();
   if (!s) return;

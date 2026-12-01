@@ -31,7 +31,8 @@ See [docs/velospot-api.md](docs/velospot-api.md) for the PubliBike API we call.
   `AuthenticationToken` header hidden. The verifier checks that only the allowed read-only
   GETs went out and hands the user id and rides to the app (`/api/internal/tlsn`).
 - **Daily sync is on by default.** The browser keeps the token (localStorage) and `AutoSync`
-  proves new rides at most once a day on a visit. Riders can untick it at login; logging
+  proves new rides on the first visit of each day (days start at 04:00, at least 3 hours
+  apart). Riders can untick it at login; logging
   out, deleting the account or switching sync off on `/me` logs the token out at PubliBike.
 - **Opt-in, by nickname.** Public pages show nicknames and aggregates only, never names or
   phone numbers. Route records show the month, never the day or time; per-route ride counts are rough and

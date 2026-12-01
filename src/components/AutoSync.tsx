@@ -4,11 +4,11 @@ import { useRouter } from 'next/navigation';
 import { useEffect } from 'react';
 import { track } from '@/lib/analytics';
 import { proveHistory, tlsnSupported } from '@/lib/tlsn-browser';
-import { forgetSync, markSynced, SYNC_EVERY_MS, syncState } from '@/lib/velospot-browser';
+import { forgetSync, markSynced, syncDue, syncState } from '@/lib/velospot-browser';
 
 /**
  * Daily sync (on unless the rider switched it off): this browser keeps their PubliBike
- * login and, on a visit, at most once a day, proves their new rides to us with TLSNotary.
+ * login and, on the first visit of each day (`syncDue`), proves their new rides to us with TLSNotary.
  * The login never leaves the device. Renders nothing.
  */
 export function AutoSync() {
@@ -16,7 +16,7 @@ export function AutoSync() {
   useEffect(() => {
     const due = () => {
       const s = syncState();
-      return s && Date.now() - s.last >= SYNC_EVERY_MS ? s : null;
+      return s && syncDue(s.last) ? s : null;
     };
     if (!due() || !tlsnSupported()) return;
 
