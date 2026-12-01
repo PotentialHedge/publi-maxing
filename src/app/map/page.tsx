@@ -2,7 +2,15 @@ import type { Metadata } from 'next';
 import { AddRidesButton } from '@/components/AddRidesButton';
 import { CITIES, cityById, cityBySlug, DEFAULT_CITY } from '@/lib/cities';
 import { currentRider } from '@/server/session';
-import { cityStations, homeCityId, podiumRoutes, popularRoutes, routeBoard, stationRegion } from '@/server/stats';
+import {
+  cityStations,
+  homeCityId,
+  podiumRoutes,
+  popularRoutes,
+  riderRouteRank,
+  routeBoard,
+  stationRegion,
+} from '@/server/stats';
 import { RouteDuel } from './RouteDuel';
 import { parseTop, TOP_MAX } from './top';
 
@@ -34,7 +42,13 @@ export default async function RoutesPage({
   const valid = (id?: string) => (id && stations.some((s) => s.id === id) ? id : null);
   const from = valid(sp.from);
   const to = valid(sp.to);
-  const initial = from && to ? await routeBoard(from, to) : null;
+  const initial =
+    from && to
+      ? {
+          ...(await routeBoard(from, to)),
+          myRank: rider ? await riderRouteRank(rider.id, from, to) : null,
+        }
+      : null;
   return (
     <main className="relative min-h-[32rem] flex-1 overflow-hidden">
       <RouteDuel

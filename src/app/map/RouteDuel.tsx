@@ -26,6 +26,8 @@ type RouteData = {
   /** Null (with medianS) until enough riders share the route. */
   rides: number | null;
   medianS: number | null;
+  /** The signed-in rider's place on the Fastest board (null if signed out or never ridden). */
+  myRank: number | null;
 };
 
 /** Thin dotted lines: round dots, spaced by the dash gap (in line widths). */
@@ -35,8 +37,42 @@ type Coords = [number, number][];
 type Pair = { fromId: string; toId: string };
 const pairKey = (p: Pair) => `${p.fromId}>${p.toId}`;
 
-/** Medal colours, as on the boards (`Board`): gold for #1, silver for #2. */
+/** Medal colours, as on the boards (`Board`): gold for #1, silver for #2, bronze for #3. */
 const SILVER = '#c9c3cc';
+const BRONZE = '#c98a5a';
+
+/** The picked route's colour: your medal when you hold #1–#3 on it, else the accent. */
+function routeColor(myRank: number | null | undefined) {
+  return myRank === 1 ? cssVar('--gold') : myRank === 2 ? SILVER : myRank === 3 ? BRONZE : cssVar('--accent');
+}
+
+/** `a` moved `t` of the way towards `b` (both #rrggbb); `a` unchanged if either is not hex. */
+function mix(a: string, b: string, t: number) {
+  const rgb = (h: string) => (/^#[0-9a-f]{6}$/i.test(h) ? [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)) : null);
+  const [x, y] = [rgb(a), rgb(b)];
+  if (!x || !y) return a;
+  return `#${x
+    .map((v, i) =>
+      Math.round(v + (y[i] - v) * t)
+        .toString(16)
+        .padStart(2, '0'),
+    )
+    .join('')}`;
+}
+
+/**
+ * With a route picked, the other routes fade into the map so the picked one stands out.
+ * Faded with a darker, solid colour rather than opacity: hundreds of routes share streets,
+ * and translucent lines drawn over each other add back up to full strength.
+ */
+function dimOthers(m: MlMap, picked: boolean) {
+  const fade = (c: string) => (picked ? mix(c, cssVar('--bg'), 0.7) : c);
+  if (m.getLayer('tops')) m.setPaintProperty('tops', 'line-color', fade(cssVar('--mauve')));
+  if (m.getLayer('podium')) {
+    m.setPaintProperty('podium', 'line-color', ['match', ['get', 'rank'], 1, fade(cssVar('--gold')), fade(SILVER)]);
+    m.setPaintProperty('podium', 'line-opacity', picked ? 1 : 0.85);
+  }
+}
 
 function cssVar(name: string) {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || '#ff4fb8';
@@ -74,6 +110,8 @@ export function RouteDuel({
   const key = from && to ? `${from}>${to}` : null;
   const board = key && fetched?.key === key ? fetched.data : null;
   const loading = Boolean(key && !board);
+  const myRank = board?.myRank;
+  const myRankRef = useRef(myRank);
   const mapEl = useRef<HTMLDivElement>(null);
   const map = useRef<MlMap | null>(null);
   const popup = useRef<Popup | null>(null);
@@ -261,7 +299,7 @@ export function RouteDuel({
           type: 'line',
           source: 'route',
           layout: DOTTED.layout,
-          paint: { 'line-color': cssVar('--accent'), 'line-width': 3, 'line-dasharray': DOTTED.dash },
+          paint: { 'line-color': routeColor(myRankRef.current), 'line-width': 3, 'line-dasharray': DOTTED.dash },
         });
         m.addLayer({
           id: 'stations',
@@ -310,6 +348,7 @@ export function RouteDuel({
           layout: { 'text-field': ['get', 'short'], 'text-offset': [0, 1.3], 'text-anchor': 'top', 'text-size': 13 },
           paint: { 'text-color': cssVar('--ink'), 'text-halo-color': cssVar('--bg'), 'text-halo-width': 1.5 },
         });
+        dimOthers(m, Boolean(sel.current.from && sel.current.to));
         fitRoute(m, byId, sel.current, 0);
       };
       m.on('style.load', addLayers);
@@ -336,12 +375,27 @@ export function RouteDuel({
           if (d <= r && (!best || d < best.d)) best = { id: String(id), d };
         }
         if (best) return pick(best.id);
-        const p = m.queryRenderedFeatures(e.point, { layers: ['tops-hit', 'podium-hit'] })[0]?.properties;
-        if (p?.from && p?.to) {
-          setFrom(String(p.from));
-          setTo(String(p.to));
-          openSheet();
+        // Routes overlap along shared streets: the first tap picks the top one, and tapping
+        // again where the picked route is cycles through the others there.
+        const under: Pair[] = [];
+        for (const f of m.queryRenderedFeatures(e.point, { layers: ['tops-hit', 'podium-hit'] })) {
+          const p = f.properties;
+          if (!p?.from || !p?.to) continue;
+          const pair = { fromId: String(p.from), toId: String(p.to) };
+          if (!under.some((u) => pairKey(u) === pairKey(pair))) under.push(pair);
         }
+        if (under.length) {
+          const { from, to } = sel.current;
+          const at = under.findIndex((u) => u.fromId === from && u.toId === to);
+          const next = under[(at + 1) % under.length];
+          setFrom(next.fromId);
+          setTo(next.toId);
+          openSheet();
+          return;
+        }
+        // A tap on empty map (MapLibre fires no click after a drag) clears the picked route.
+        setFrom(null);
+        setTo(null);
       });
       popup.current = new ml.Popup({ closeButton: false, closeOnClick: false, offset: 12, className: 'pm-popup' });
       // Hovering a top route or one of your podium routes: draw it solid and say what it is.
@@ -373,7 +427,9 @@ export function RouteDuel({
         }
         if (!card) return unhover();
         hovered = k;
-        (m.getSource('hover') as GeoJSONSource | undefined)?.setData(hoverData(coordsFor(byId, pair, pathsRef.current)));
+        (m.getSource('hover') as GeoJSONSource | undefined)?.setData(
+          hoverData(coordsFor(byId, pair, pathsRef.current)),
+        );
         popup.current?.setDOMContent(card).addTo(m);
       });
       m.on('mouseout', () => {
@@ -423,12 +479,19 @@ export function RouteDuel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [top, paths, showPodium]);
 
+  // The picked route in your medal colour.
+  useEffect(() => {
+    myRankRef.current = myRank;
+    if (map.current?.getLayer('route')) map.current.setPaintProperty('route', 'line-color', routeColor(myRank));
+  }, [myRank]);
+
   // Repaint selection.
   useEffect(() => {
     const m = map.current;
     if (!m?.isStyleLoaded()) return;
     (m.getSource('stations') as GeoJSONSource | undefined)?.setData(geojson(stations, { from, to }));
     (m.getSource('route') as GeoJSONSource | undefined)?.setData(line(byId, { from, to }, pathsRef.current));
+    dimOthers(m, Boolean(from && to));
     fitRoute(m, byId, { from, to });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [from, to]);

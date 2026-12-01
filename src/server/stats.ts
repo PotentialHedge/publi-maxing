@@ -285,6 +285,24 @@ export async function routeBoard(from: string, to: string) {
   };
 }
 
+/**
+ * The rider's place on a route's "Fastest" board, ranked like `podiumRoutes` (against riders
+ * shown on route boards; the rider always counts). Null if they never rode it. Only for the
+ * rider themselves.
+ */
+export async function riderRouteRank(riderId: string, from: string, to: string): Promise<number | null> {
+  const [r] = await rows<{ rank: number | null }>(sql`
+    with mine as (
+      select min(duration_s) as best from rides
+      where rider_id = ${riderId} and start_station_id = ${from} and end_station_id = ${to} and not implausible)
+    select case when m.best is null then null else (
+      select count(distinct x.rider_id) from rides x join riders r on r.id = x.rider_id
+      where x.start_station_id = ${from} and x.end_station_id = ${to} and not x.implausible
+        and r.is_public and r.show_on_routes and r.id <> ${riderId} and x.duration_s < m.best)::int + 1 end as rank
+    from mine m`);
+  return r?.rank ?? null;
+}
+
 export type PopularRoute = {
   fromId: string;
   toId: string;
