@@ -6,6 +6,7 @@ import { sql, type SQL } from 'drizzle-orm';
 import { db } from '@/db';
 import { CITY_IDS, type City } from '@/lib/cities';
 import { estimateTicketsByCity } from '@/lib/fares';
+import { rankBy, type RecordKey, type RecordRow } from '@/lib/records';
 
 export const WINDOWS = ['week', 'month', 'year', 'all'] as const;
 /** A rolling window, or one calendar month as `YYYY-MM` (Zurich time). */
@@ -59,50 +60,66 @@ async function rows<T>(q: SQL): Promise<T[]> {
   return r.rows as T[];
 }
 
-export type BoardRow = { riderId: string; nickname: string; totalS: number; rides: number; distanceM: number };
+/**
+ * Every record (src/lib/records.ts) per rider in the window: public riders plus (optionally)
+ * one private viewer. With a city, only rides that start there (a ride belongs to the city of
+ * its start station).
+ */
+export async function riderRecords(w: Window, includeRider?: string, city?: City): Promise<RecordRow[]> {
+  return rows<RecordRow>(sql`
+    with x as (
+      select x.rider_id, x.duration_s, x.distance_m, x.implausible,
+             x.started_at at time zone 'Europe/Zurich' as local
+      from rides x join riders r on r.id = x.rider_id
+      ${city ? sql`join stations s on s.id = x.start_station_id and s.region_id = ${city.id}` : sql``}
+      where ${inWindow(w)}
+        and (r.is_public ${includeRider ? sql`or r.id = ${includeRider}` : sql``})),
+    t as (
+      select rider_id, sum(duration_s)::int as "totalS", count(*)::int as rides,
+             coalesce(sum(distance_m), 0)::int as "distanceM",
+             coalesce(max(duration_s) filter (where not implausible), 0)::int as "longestS",
+             count(distinct local::date)::int as days
+      from x group by 1),
+    d as (select distinct rider_id, local::date as day from x),
+    st as (
+      select rider_id, max(n)::int as streak from (
+        select rider_id, count(*) as n from (
+          select rider_id, day - (row_number() over (partition by rider_id order by day))::int as grp from d) g
+        group by rider_id, grp) runs
+      group by 1),
+    pm as (
+      select distinct on (rider_id) rider_id, s, to_char(start, 'Mon YYYY') as label from (
+        select rider_id, date_trunc('month', local) as start, sum(duration_s)::int as s from x group by 1, 2) q
+      order by rider_id, s desc, start desc),
+    pw as (
+      select distinct on (rider_id) rider_id, s, to_char(start, 'Mon YYYY') as label from (
+        select rider_id, date_trunc('week', local) as start, sum(duration_s)::int as s from x group by 1, 2) q
+      order by rider_id, s desc, start desc)
+    select r.id as "riderId", r.nickname, t."totalS", t.rides, t."distanceM", t."longestS", t.days,
+           coalesce(st.streak, 0) as streak,
+           coalesce(pm.s, 0) as "monthS", pm.label as month, coalesce(pw.s, 0) as "weekS", pw.label as week
+    from t join riders r on r.id = t.rider_id
+    left join st on st.rider_id = t.rider_id
+    left join pm on pm.rider_id = t.rider_id
+    left join pw on pw.rider_id = t.rider_id`);
+}
 
 /**
- * Per rider totals in the window, public riders plus (optionally) one private viewer. With a
- * city, only rides that start there (a ride belongs to the city of its start station).
+ * The leaderboard for one record: the top 50 public riders, where the viewer stands (also
+ * when they are private, "you would be #n"), and the public totals.
  */
-async function totals(w: Window, includeRider?: string, city?: City): Promise<BoardRow[]> {
-  return rows<BoardRow>(sql`
-    select r.id as "riderId", r.nickname,
-           sum(x.duration_s)::int as "totalS", count(*)::int as rides,
-           coalesce(sum(x.distance_m), 0)::int as "distanceM"
-    from rides x join riders r on r.id = x.rider_id
-    ${city ? sql`join stations s on s.id = x.start_station_id and s.region_id = ${city.id}` : sql``}
-    where ${inWindow(w)}
-      and (r.is_public ${includeRider ? sql`or r.id = ${includeRider}` : sql``})
-    group by r.id, r.nickname`);
-}
-
-export type Ranked = BoardRow & { rank: number; isYou: boolean };
-
-function rank(list: BoardRow[], key: 'totalS' | 'rides', you?: string): Ranked[] {
-  const sorted = [...list].sort((a, b) => b[key] - a[key] || b.totalS - a.totalS);
-  let prev = -1;
-  let r = 0;
-  return sorted.map((row, i) => {
-    if (row[key] !== prev) r = i + 1;
-    prev = row[key];
-    return { ...row, rank: r, isYou: row.riderId === you };
-  });
-}
-
-export async function leaderboards(w: Window, viewer?: { id: string; isPublic: boolean }, city?: City) {
-  const list = await totals(w, viewer?.id, city);
-  const byTime = rank(list, 'totalS', viewer?.id);
-  const byRides = rank(list, 'rides', viewer?.id);
-  const hidePrivate = (l: Ranked[]) => l.filter((r) => r.riderId !== viewer?.id || viewer.isPublic);
-  const you = viewer
-    ? { time: byTime.find((r) => r.isYou) ?? null, rides: byRides.find((r) => r.isYou) ?? null }
-    : null;
+export async function leaderboard(
+  w: Window,
+  sort: RecordKey,
+  viewer?: { id: string; isPublic: boolean },
+  city?: City,
+) {
+  const list = await riderRecords(w, viewer?.id, city);
+  const ranked = rankBy(list, sort, viewer?.id);
   const pub = list.filter((r) => r.riderId !== viewer?.id || viewer?.isPublic);
   return {
-    byTime: hidePrivate(byTime).slice(0, 50),
-    byRides: hidePrivate(byRides).slice(0, 50),
-    you,
+    rows: ranked.filter((r) => !r.isYou || viewer?.isPublic).slice(0, 50),
+    you: ranked.find((r) => r.isYou) ?? null,
     totals: {
       riders: pub.length,
       rides: pub.reduce((s, r) => s + r.rides, 0),
@@ -118,45 +135,6 @@ export async function rideMonths(): Promise<string[]> {
     from rides x join riders r on r.id = x.rider_id
     where r.is_public order by 1 desc`);
   return list.map((r) => r.m);
-}
-
-export type RecordRow = { riderId: string; nickname: string; totalS: number; rides: number; month: string };
-export type RankedRecord = RecordRow & { rank: number; isYou: boolean };
-
-/**
- * Each rider's biggest calendar month or ISO week (by time, Zurich time), public riders plus
- * the viewer. Like route records, it names the month only: a week is labelled with the month
- * it starts in, never its dates.
- */
-export async function bestPeriods(
-  unit: 'month' | 'week',
-  viewer?: { id: string; isPublic: boolean },
-  city?: City,
-): Promise<{ list: RankedRecord[]; you: RankedRecord | null }> {
-  const list = await rows<RecordRow>(sql`
-    select distinct on (p.rider_id) p.rider_id as "riderId", r.nickname, p."totalS", p.rides,
-           to_char(p.start, 'Mon YYYY') as month
-    from (
-      select x.rider_id, date_trunc(${unit}, x.started_at at time zone 'Europe/Zurich') as start,
-             sum(x.duration_s)::int as "totalS", count(*)::int as rides
-      from rides x
-      ${city ? sql`join stations s on s.id = x.start_station_id and s.region_id = ${city.id}` : sql``}
-      group by 1, 2
-    ) p join riders r on r.id = p.rider_id
-    where r.is_public ${viewer ? sql`or r.id = ${viewer.id}` : sql``}
-    order by p.rider_id, p."totalS" desc, p.start desc`);
-  const sorted = list.sort((a, b) => b.totalS - a.totalS);
-  let prev = -1;
-  let n = 0;
-  const ranked = sorted.map((row, i) => {
-    if (row.totalS !== prev) n = i + 1;
-    prev = row.totalS;
-    return { ...row, rank: n, isYou: row.riderId === viewer?.id };
-  });
-  return {
-    list: ranked.filter((r) => !r.isYou || viewer?.isPublic).slice(0, 50),
-    you: ranked.find((r) => r.isYou) ?? null,
-  };
 }
 
 /**

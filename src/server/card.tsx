@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { sql } from 'drizzle-orm';
 import { db, schema } from '@/db';
 import { int } from '@/lib/format';
-import { leaderboards, publicView, riderStats } from './stats';
+import { leaderboard, publicView, riderStats } from './stats';
 
 export const CARD_SIZE = { width: 1200, height: 630 };
 
@@ -123,8 +123,8 @@ function Frame({ children }: { children: React.ReactNode }) {
 export async function riderCard(nickname: string): Promise<ImageResponse | null> {
   const rider = await publicRiderByNickname(nickname);
   if (!rider) return null;
-  const [s, board] = await Promise.all([riderStats(rider.id).then(publicView), leaderboards('all')]);
-  const rank = board.byTime.find((r) => r.riderId === rider.id)?.rank;
+  const [s, board] = await Promise.all([riderStats(rider.id).then(publicView), leaderboard('all', 'time')]);
+  const rank = board.rows.find((r) => r.riderId === rider.id)?.rank;
   const t = hoursMinutes(s.totals.totalS);
   return new ImageResponse(
     <Frame>
@@ -171,7 +171,7 @@ export async function riderCard(nickname: string): Promise<ImageResponse | null>
 
 /** For the home page and anything without a rider. */
 export async function siteCard(): Promise<ImageResponse> {
-  const b = await leaderboards('all');
+  const b = await leaderboard('all', 'time');
   const t = hoursMinutes(b.totals.totalS);
   return new ImageResponse(
     <Frame>

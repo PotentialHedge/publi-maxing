@@ -14,6 +14,17 @@ export type BoardEntry = {
 
 const MEDAL = ['', 'bg-gold text-black', 'bg-[#c9c3cc] text-black', 'bg-[#c98a5a] text-black'];
 
+/** The rank in a circle: gold, silver and bronze for the podium. */
+export function RankBadge({ rank }: { rank: number }) {
+  return (
+    <span
+      className={cn('inline-grid size-7 place-items-center rounded-full text-sm font-bold', MEDAL[rank] ?? 'text-muted')}
+    >
+      {rank}
+    </span>
+  );
+}
+
 /** A ranked list as a real table: rank, rider, value. Fits a phone without stacking. */
 export function Board({
   id,
@@ -60,14 +71,7 @@ export function Board({
             entries.map((e) => (
               <tr key={e.key} className={cn(e.isYou && 'bg-accent-soft')}>
                 <td className="border-t border-line px-5 py-2.5">
-                  <span
-                    className={cn(
-                      'inline-grid size-7 place-items-center rounded-full text-sm font-bold',
-                      MEDAL[e.rank] ?? 'text-muted',
-                    )}
-                  >
-                    {e.rank}
-                  </span>
+                  <RankBadge rank={e.rank} />
                 </td>
                 <th scope="row" className="max-w-0 truncate border-t border-line py-2.5 font-semibold">
                   {e.href ? (
