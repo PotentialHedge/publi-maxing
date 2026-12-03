@@ -27,6 +27,9 @@ export function Leaderboard({
   empty: ReactNode;
 }) {
   const columns = [sort, ...ALSO.filter((k) => k !== sort && records.includes(k))];
+  // The edge padding goes on the last visible column: the sorted one on a phone, where the rest are hidden.
+  const edge = (i: number) =>
+    cn(i === 0 && 'pr-5', i === 0 && columns.length > 1 && 'md:pr-0', i === columns.length - 1 && 'md:pr-5');
   return (
     <section id="leaderboard" className="scroll-mt-6 overflow-hidden rounded-card bg-surface ring-1 ring-line">
       <div className="flex flex-wrap items-end justify-between gap-3 px-5 pt-4 pb-2">
@@ -56,7 +59,8 @@ export function Leaderboard({
                 scope="col"
                 aria-sort={i === 0 ? 'descending' : undefined}
                 className={cn(
-                  'py-2 pl-3 text-right font-bold whitespace-nowrap last:pr-5',
+                  'py-2 pl-3 text-right font-bold whitespace-nowrap',
+                  edge(i),
                   i > 0 && 'hidden md:table-cell',
                   i === 0 && 'text-accent',
                 )}
@@ -99,7 +103,8 @@ export function Leaderboard({
                     <td
                       key={k}
                       className={cn(
-                        'border-t border-line py-2.5 pl-3 text-right whitespace-nowrap last:pr-5',
+                        'border-t border-line py-2.5 pl-3 text-right whitespace-nowrap',
+                        edge(i),
                         i > 0 && 'hidden text-muted md:table-cell',
                       )}
                     >
